@@ -1543,7 +1543,6 @@ async function loadReviews() {
     el.innerHTML = data.reviews.map(r => `
       <div class="review-item">
         <span class="review-nickname">${escapeHtml(r.nickname)}</span>
-        <span class="review-date">${formatDate(r.created_at)}</span>
         <div class="review-body">${escapeHtml(r.body)}</div>
         ${r.owner_reply ? `
           <div class="review-reply">
