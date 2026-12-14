@@ -304,6 +304,27 @@
         <div id="device-info-result"></div>
       </div>
 
+      <div class="card" id="qr-permission-card">
+        <h2>QR利用許可</h2>
+        <p style="font-size:12px; color:#666; margin-bottom:12px;">2027年1月1日以降、NFC非対応の常連客のみ許可してください。</p>
+        <label class="form-label" for="qr-permission-id">端末ID</label>
+        <input type="text" id="qr-permission-id" maxlength="128" placeholder="端末IDを入力" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label class="form-label" for="qr-permission-note">メモ（任意）</label>
+        <input type="text" id="qr-permission-note" maxlength="200" placeholder="例：NFC非対応">
+        <div class="item-actions">
+          <button type="button" class="btn btn-primary" id="qr-permission-enable">QRを許可・更新</button>
+          <button type="button" class="btn btn-secondary" id="qr-permission-refresh">一覧更新</button>
+        </div>
+        <p id="qr-permission-msg" role="status" aria-live="polite"></p>
+        <h2>許可端末一覧</h2>
+        <label class="form-label" for="qr-permission-filter">表示</label>
+        <select id="qr-permission-filter">
+          <option value="active">許可中のみ</option>
+          <option value="all">すべて（解除済みを含む）</option>
+        </select>
+        <div id="qr-permission-list"></div>
+      </div>
+
       <div class="card">
         <h2>⭐ ポイント手動付与</h2>
         <p style="font-size:12px; color:#888; margin-bottom:8px;">機種変更時など、新端末にポイントを付与できます</p>
@@ -372,6 +393,7 @@ document.querySelectorAll(".tabs .tab-btn").forEach(btn => {
     document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    if (btn.dataset.tab === "points") loadQrPermissions();
   });
 });
 
@@ -738,8 +760,15 @@ document.getElementById("search-device-btn").addEventListener("click", async () 
         <tr><td>誕生月</td><td>${data.birth_month ? data.birth_month + "月" : "未登録"}</td></tr>
         <tr><td>誕生日クーポン</td><td>${data.birthday_coupon_used_year ? data.birthday_coupon_used_year + "年に使用済" : "未使用"}</td></tr>
         <tr><td>チェックイン数</td><td>${data.checkin_count} 回</td></tr>
+        <tr><td>QR個別許可</td><td>${data.qr_allowed === true ? "許可中" : data.qr_allowed === false ? "未許可" : "未対応"}</td></tr>
       </table>
     `;
+    const qrButton = document.createElement("button");
+    qrButton.type = "button";
+    qrButton.className = "btn btn-secondary";
+    qrButton.textContent = "QR利用許可を設定";
+    qrButton.addEventListener("click", () => selectQrDevice(data.device_id));
+    resultEl.append(qrButton);
   } catch (e) {
     msgEl.innerHTML = '<span class="msg msg-error">通信エラー</span>';
   }
@@ -771,6 +800,115 @@ document.getElementById("add-points-btn").addEventListener("click", async () => 
     msgEl.innerHTML = '<span class="msg msg-error">通信エラー</span>';
   }
 });
+
+ // QR例外端末管理: 店舗管理者のみ。認証には既存のauthHeadersを使用する。
+let qrRows = [];
+let qrBusy = false;
+const qrEl = id => document.getElementById("qr-permission-" + id);
+function qrMessage(message, error = false) {
+  const el = qrEl("msg");
+  el.className = message ? "msg " + (error ? "msg-error" : "msg-success") : "";
+  el.textContent = message;
+}
+function qrSetBusy(busy) {
+  qrBusy = busy;
+  qrEl("card").querySelectorAll("button,input,select").forEach(el => { el.disabled = busy; });
+}
+async function qrRequest(options = {}) {
+  const res = await fetch(API_BASE + "/admin/qr-allowed-devices", {
+    ...options, headers: authHeaders(), cache: "no-store"
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(res.status === 404 && data.code !== "device_not_found"
+    ? "QR管理APIが未公開です。" : res.status === 401 ? "管理者認証が無効です。" : data.error || "通信に失敗しました。");
+  return data;
+}
+function selectQrDevice(id) {
+  if (qrBusy) return;
+  qrEl("id").value = id;
+  qrEl("note").value = qrRows.find(row => row.device_id === id)?.note || "";
+  qrEl("card").scrollIntoView({block:"nearest"});
+  qrEl("id").focus();
+}
+function renderQrPermissions() {
+  const list = qrEl("list");
+  list.replaceChildren();
+  const rows = qrRows.filter(row => qrEl("filter").value === "all" || Number(row.enabled) === 1);
+  if (!rows.length) {
+    list.textContent = "該当する端末はありません。";
+    return;
+  }
+  for (const row of rows) {
+    const active = Number(row.enabled) === 1;
+    const item = document.createElement("div");
+    item.className = "item";
+    const state = document.createElement("strong");
+    state.textContent = active ? "許可中" : "解除済み";
+    const id = document.createElement("p");
+    id.className = "item-body";
+    id.style.overflowWrap = "anywhere";
+    id.textContent = row.device_id;
+    const note = document.createElement("p");
+    note.className = "item-meta";
+    note.style.overflowWrap = "anywhere";
+    note.textContent = row.note || "メモなし";
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn btn-secondary";
+    edit.textContent = "編集";
+    edit.addEventListener("click", () => selectQrDevice(row.device_id));
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn " + (active ? "btn-danger" : "btn-primary");
+    toggle.textContent = active ? "許可を解除" : "再許可";
+    toggle.addEventListener("click", () => saveQrPermission(row.device_id, active ? 0 : 1));
+    actions.append(edit, toggle);
+    item.append(state, id, note, actions);
+    list.append(item);
+  }
+}
+async function refreshQrRows() {
+  const data = await qrRequest();
+  if (!Array.isArray(data.devices)) throw new Error("許可端末一覧を取得できませんでした。");
+  qrRows = data.devices;
+  renderQrPermissions();
+}
+async function loadQrPermissions() {
+  if (qrBusy) return;
+  qrSetBusy(true);
+  qrMessage("");
+  try { await refreshQrRows(); }
+  catch (e) { qrRows = []; qrEl("list").textContent = "一覧を取得できませんでした。"; qrMessage(e.message, true); }
+  finally { qrSetBusy(false); }
+}
+async function saveQrPermission(id, enabled, note) {
+  if (qrBusy) return;
+  id = id.trim();
+  if (!id || id.length > 128) { qrMessage("端末IDを確認してください。", true); return; }
+  if (!confirm(enabled ? "NFC非対応の常連客としてQR利用を許可しますか？\n" + id : "この端末のQR利用許可を解除しますか？\n" + id)) return;
+  qrSetBusy(true);
+  qrMessage("");
+  let saved = false;
+  try {
+    const body = {device_id:id, enabled};
+    if (typeof note === "string") body.note = note;
+    const result = await qrRequest({method:"POST",body:JSON.stringify(body)});
+    if (result.ok !== true) throw new Error(result.error || "設定を保存できませんでした。");
+    saved = true;
+    // 検索結果の許可表示が古いままにならないよう更新。
+    if (document.getElementById("search-device-id").value.trim() === id) {
+      document.getElementById("search-device-btn").click();
+    }
+    await refreshQrRows();
+    qrMessage(enabled ? "QR利用を許可しました。" : "QR利用許可を解除しました。");
+  } catch(e) { qrMessage(saved ? "設定は保存されました。一覧更新に失敗しました。" : e.message, true); }
+  finally { qrSetBusy(false); }
+}
+qrEl("enable").addEventListener("click", () => saveQrPermission(qrEl("id").value, 1, qrEl("note").value));
+qrEl("refresh").addEventListener("click", loadQrPermissions);
+qrEl("filter").addEventListener("change", renderQrPermissions);
 </script>
 <script src="sales-config.js"></script>
 <script src="sales-admin.js"></script>
