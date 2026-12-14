@@ -53,6 +53,7 @@ test('exact QR, existing request replay and cross-request daily duplicate',async
  assert.equal((await f.call('/checkin-v2',{...p,request_id:'r2'})).status,409);
  assert.equal(f.points('d'),1);
  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM checkin_logs').get().n,1);
+ assert.equal(f.sql.prepare("SELECT count(*) AS n FROM checkin_audit_logs WHERE result='accepted'").get().n,1);
 });
 test('invalid QR, missing config and legacy route do not grant',async()=>{
  const f=fixture(),p=f.payload('d','r',t0);
@@ -73,6 +74,7 @@ test('server cutoff at JST midnight; permit and revoke with existing device, no 
  assert.equal((await f.call('/checkin-v2',f.payload('d','r',cutoff),cutoff)).status,200);
  const list=await f.call('/admin/qr-allowed-devices',undefined,cutoff,{admin:true});
  assert.equal(list.body.devices[0].note,'fixture');assert.ok(list.body.devices[0].last_checkin_at);
+ assert.equal(f.sql.prepare("SELECT reason FROM checkin_audit_logs WHERE request_id='r' AND result='accepted'").get().reason,'qr_exception');
  assert.equal((await f.call('/admin/qr-allowed-devices',{device_id:'d',enabled:0},cutoff,{admin:true})).status,200);
  assert.equal((await f.call('/checkin-policy',{device_id:'d'},cutoff)).body.qr_allowed,false);
  assert.equal((await f.call('/checkin-v2',f.payload('d','r2','2027-02-01T15:00:00Z'),'2027-02-01T15:00:00Z')).status,403);
