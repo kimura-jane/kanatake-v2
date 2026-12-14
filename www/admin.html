@@ -324,6 +324,13 @@
         </select>
         <div id="qr-permission-list"></div>
       </div>
+      <div class="card" id="checkin-review-card">
+        <h2>来店記録の確認</h2>
+        <p style="font-size:12px; color:#666; margin-bottom:12px;">通信遅延・臨時出店などで自動付与されなかった記録です。来店を確認できた場合のみ承認してください。</p>
+        <button type="button" class="btn btn-secondary" id="checkin-review-refresh">一覧更新</button>
+        <p id="checkin-review-msg" role="status" aria-live="polite"></p>
+        <div id="checkin-review-list"></div>
+      </div>
 
       <div class="card">
         <h2>⭐ ポイント手動付与</h2>
@@ -393,7 +400,7 @@ document.querySelectorAll(".tabs .tab-btn").forEach(btn => {
     document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-    if (btn.dataset.tab === "points") loadQrPermissions();
+    if (btn.dataset.tab === "points") { loadQrPermissions(); loadCheckinReviews(); }
   });
 });
 
@@ -852,6 +859,9 @@ function renderQrPermissions() {
     note.className = "item-meta";
     note.style.overflowWrap = "anywhere";
     note.textContent = row.note || "メモなし";
+    const last = document.createElement("p");
+    last.className = "item-meta";
+    last.textContent = "最終来店：" + adminCheckinDate(row.last_checkin_at);
     const actions = document.createElement("div");
     actions.className = "item-actions";
     const edit = document.createElement("button");
@@ -865,7 +875,7 @@ function renderQrPermissions() {
     toggle.textContent = active ? "許可を解除" : "再許可";
     toggle.addEventListener("click", () => saveQrPermission(row.device_id, active ? 0 : 1));
     actions.append(edit, toggle);
-    item.append(state, id, note, actions);
+    item.append(state, id, note, last, actions);
     list.append(item);
   }
 }
@@ -909,6 +919,82 @@ async function saveQrPermission(id, enabled, note) {
 qrEl("enable").addEventListener("click", () => saveQrPermission(qrEl("id").value, 1, qrEl("note").value));
 qrEl("refresh").addEventListener("click", loadQrPermissions);
 qrEl("filter").addEventListener("change", renderQrPermissions);
+
+function adminCheckinDate(value) {
+  if (typeof value !== "string" || !value) return "なし";
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? value.replace(" ", "T") + "Z" : value;
+  const date = new Date(normalized);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",dateStyle:"medium",timeStyle:"short"}).format(date) : "不明";
+}
+let reviewBusy = false;
+const reviewEl = id => document.getElementById("checkin-review-" + id);
+function reviewStatus(message, error = false) {
+  const el = reviewEl("msg");
+  el.className = message ? "msg " + (error ? "msg-error" : "msg-success") : "";
+  el.textContent = message;
+}
+function setReviewBusy(busy) {
+  reviewBusy = busy;
+  reviewEl("card").querySelectorAll("button,input").forEach(el => { el.disabled = busy; });
+}
+async function reviewRequest(path, body) {
+  const res = await fetch(API_BASE + path, {method:body ? "POST" : "GET",headers:authHeaders(),cache:"no-store",...(body ? {body:JSON.stringify(body)} : {})});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(res.status === 404 ? "確認APIが未公開か、対象の記録がありません。" : data.error || "通信に失敗しました。");
+  return data;
+}
+async function refreshCheckinReviews() {
+  const data = await reviewRequest("/admin/checkin-pending-reviews");
+  if (!Array.isArray(data.reviews)) throw new Error("一覧の取得に失敗しました。");
+  const list = reviewEl("list");
+  list.replaceChildren();
+  if (!data.reviews.length) {list.textContent = "確認待ちの記録はありません。";return;}
+  const labels = {older_than_48h:"48時間超の送信",pre_cutoff_offline:"移行前の仮受付",not_scheduled:"出店日未確認",schedule_unavailable:"出店情報取得不可",retroactive_limit:"過去日の付与上限",retroactive_limit_or_review:"過去日・確認中"};
+  for (const row of data.reviews) {
+    const item = document.createElement("div");
+    item.className = "item";
+    const title = document.createElement("strong");
+    title.textContent = adminCheckinDate(row.scanned_at);
+    const detail = document.createElement("p");
+    detail.className = "item-body";
+    detail.style.overflowWrap = "anywhere";
+    detail.textContent = row.device_id + "\n" + (row.spot_name || "出店場所不明") + "\n" + (labels[row.reason] || "確認が必要");
+    const note = document.createElement("input");
+    note.type = "text";note.maxLength = 200;note.placeholder = "確認メモ（任意）";
+    note.setAttribute("aria-label","確認メモ");
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+    for (const [action,label,style] of [["approve","承認して1ポイント付与","btn-primary"],["reject","却下","btn-danger"]]) {
+      const btn = document.createElement("button");
+      btn.type = "button";btn.className = "btn " + style;btn.textContent = label;
+      btn.addEventListener("click",() => resolveCheckinReview(row.request_id,action,note.value));
+      actions.append(btn);
+    }
+    item.append(title,detail,note,actions);
+    list.append(item);
+  }
+}
+async function loadCheckinReviews() {
+  if (reviewBusy) return;
+  setReviewBusy(true);reviewStatus("");
+  try { await refreshCheckinReviews(); }
+  catch(e) { reviewEl("list").textContent="一覧を取得できませんでした。";reviewStatus(e.message,true); }
+  finally {setReviewBusy(false);}
+}
+async function resolveCheckinReview(requestId,action,note) {
+  if(reviewBusy || !confirm(action==="approve" ? "この来店を承認しますか？" : "この来店記録を却下しますか？"))return;
+  setReviewBusy(true);reviewStatus("");
+  let saved=false;
+  try {
+    const data=await reviewRequest("/admin/checkin-pending-reviews/resolve",{request_id:requestId,action,note});
+    if(data.ok!==true)throw Error("設定を保存できませんでした。");
+    saved=true;
+    await refreshCheckinReviews();
+    reviewStatus(action==="approve"?"承認しました。":"却下しました。");
+  } catch(e) {reviewStatus(saved?"処理は完了しました。一覧を更新してください。":e.message,true);}
+  finally {setReviewBusy(false);}
+}
+reviewEl("refresh").addEventListener("click",loadCheckinReviews);
 </script>
 <script src="sales-config.js"></script>
 <script src="sales-admin.js"></script>
