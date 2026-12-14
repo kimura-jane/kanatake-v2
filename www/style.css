@@ -198,51 +198,92 @@ html, body {
   margin-top: 4px;
 }
 
-/* スタンプカード */
+/* スタンプカード：文字なしの公式キャラクター原画を小サイズ用にトレース。
+   SVGをCSSに同梱し、通信なしでも表示できるようにする。 */
+.visit-points-section {
+  --kanatake-stamp: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-4%20-4%20256%20256%22%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M232%2C150%20232%2C161%20230%2C168%20226%2C175%20216%2C183%20203%2C191%20189%2C196%20172%2C200%20157%2C200%20152%2C200%20151%2C184%20148%2C180%20144%2C181%20136%2C186%20137%2C200%20101%2C197%20102%2C183%20100%2C176%2097%2C173%2086%2C180%2088%2C189%2087%2C195%2054%2C192%2033%2C189%2024%2C184%2020%2C181%2018%2C173%2016%2C157%2017%2C139%2022%2C122%2048%2C134%2059%2C127%2057%2C123%2028%2C109%2038%2C93%2057%2C67%2080%2C44%2098%2C29%20112%2C21%20130%2C16%20135%2C12%20135%2C14%20129%2C18%20130%2C20%20158%2C43%20173%2C57%20194%2C81%20211%2C107%20184%2C123%20185%2C126%20187%2C126%20214%2C112%20228%2C138Z%22%2F%3E%3Cpath%20fill%3D%22%23303030%22%20fill-rule%3D%22evenodd%22%20d%3D%22M140%2C4%20127%2C8%20114%2C13%2083%2C32%2070%2C42%2049%2C63%2033%2C82%2018%2C104%2011%2C101%200%2C108%201%2C111%2012%2C116%205%2C134%202%2C151%203%2C175%208%2C188%2014%2C195%2027%2C200%2085%2C206%2079%2C234%2080%2C237%2093%2C231%2099%2C208%20137%2C211%20136%2C237%20137%2C238%20144%2C238%20151%2C234%20152%2C211%20180%2C207%20190%2C204%20205%2C196%20224%2C186%20237%2C175%20243%2C168%20247%2C158%20247%2C147%20244%2C138%20228%2C106%20247%2C96%20246%2C92%20242%2C92%20224%2C100%20208%2C74%20195%2C58%20170%2C33%20144%2C13%20139%2C10%20142%2C8ZM232%2C150%20232%2C161%20230%2C168%20226%2C175%20216%2C183%20203%2C191%20189%2C196%20172%2C200%20157%2C200%20152%2C200%20151%2C184%20148%2C180%20144%2C181%20136%2C186%20137%2C200%20101%2C197%20102%2C183%20100%2C176%2097%2C173%2086%2C180%2088%2C189%2087%2C195%2054%2C192%2033%2C189%2024%2C184%2020%2C181%2018%2C173%2016%2C157%2017%2C139%2022%2C122%2048%2C134%2059%2C127%2057%2C123%2028%2C109%2038%2C93%2057%2C67%2080%2C44%2098%2C29%20112%2C21%20130%2C16%20135%2C12%20135%2C14%20129%2C18%20130%2C20%20158%2C43%20173%2C57%20194%2C81%20211%2C107%20184%2C123%20185%2C126%20187%2C126%20214%2C112%20228%2C138ZM76%2C67%2077%2C72%2083%2C80%2090%2C82%20120%2C86%20154%2C86%20170%2C84%20173%2C80%20172%2C75%20168%2C73%20150%2C76%20116%2C76%20103%2C74%2092%2C72%2087%2C65%2083%2C62%2078%2C64ZM140%2C55%20136%2C57%20136%2C61%20137%2C65%20142%2C66%20146%2C64%20148%2C60%20145%2C56ZM112%2C50%20108%2C52%20107%2C57%20110%2C60%20115%2C61%20118%2C59%20119%2C54%20116%2C50Z%22%2F%3E%3Cpath%20fill%3D%22%23df2624%22%20d%3D%22M90%2C118%2089%2C128%2093%2C140%20100%2C152%20113%2C162%20118%2C162%20120%2C160%20139%2C150%20149%2C143%20154%2C135%20154%2C128%20148%2C122%20141%2C119%20124%2C119%20116%2C112%20109%2C109%20102%2C108%2098%2C110%2093%2C114Z%22%2F%3E%3C%2Fsvg%3E");
+  border: 1px solid #e9e0d2;
+  box-shadow: none;
+}
+.visit-points-section .section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #563c2c;
+  border-bottom: 1px solid #eee5d9;
+}
+.visit-points-section .section-title::before {
+  content: "";
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  background: var(--kanatake-stamp) center / contain no-repeat;
+}
 .stamp-card {
   text-align: center;
 }
-
 .stamp-grid {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 6px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: clamp(3px, 1.2vw, 6px);
+  margin: 16px 0 12px;
+  counter-reset: kanatake-slot;
 }
-
 .stamp-dot {
   width: 100%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #eee;
+  background: #f0ece6;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
-  transition: all 0.3s;
+  counter-increment: kanatake-slot;
+  color: #756b61;
+  font-size: clamp(10px, 2.8vw, 13px);
+  font-weight: 400;
 }
-
+.stamp-dot::after {
+  content: counter(kanatake-slot);
+}
 .stamp-dot.filled {
-  background: linear-gradient(135deg, #f5a623, #f7c86c);
-  box-shadow: 0 2px 6px rgba(245,166,35,0.3);
+  background: #fff0bf;
+  box-shadow: none;
 }
-
 .stamp-dot.filled::after {
-  content: "⭐";
-  font-size: 12px;
+  content: "";
+  width: 82%;
+  height: 82%;
+  background: var(--kanatake-stamp) center / contain no-repeat;
 }
-
 .stamp-count {
-  font-size: 16px;
-  font-weight: 700;
-  color: #333;
-  margin-bottom: 4px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  font-size: 15px;
+  color: #563c2c;
+  font-weight: 400;
+  margin: 12px 0;
 }
-
+#stamp-current {
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .stamp-reward {
-  font-size: 12px;
-  color: #888;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #563c2c;
+  background: #f8f0e1;
+  border-radius: 8px;
+  padding: 9px 8px;
   margin-bottom: 12px;
+}
+.visit-points-section #redeem-btn {
+  background: #ad581a;
+  box-shadow: none;
 }
 
 /* カレンダー */
