@@ -497,8 +497,8 @@ async function queueReview(db,v,reason) {
   const replay=await findClaim(db,v); if(replay) return replay;
   // One review per device/day and at most seven new reviews per rolling seven days.
   // D1 executes this single write atomically; a new request_id cannot bypass the limits.
-  await db.prepare("INSERT INTO checkin_pending_reviews(request_id,device_id,scanned_at,scanned_date_jst,spot_name,reason) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE device_id=? AND checkin_date_jst=?) AND NOT EXISTS (SELECT 1 FROM checkin_pending_reviews WHERE device_id=? AND scanned_date_jst=?) AND (SELECT count(*) FROM checkin_pending_reviews WHERE device_id=? AND created_at>=datetime(?,'-7 days'))<7 ON CONFLICT DO NOTHING")
-    .bind(v.requestId,v.deviceId,v.scannedAt,v.dayJst,v.spotName,reason,v.deviceId,v.dayJst,v.deviceId,v.dayJst,v.deviceId,new Date(v.receivedAt).toISOString()).run();
+  await db.prepare("INSERT INTO checkin_pending_reviews(request_id,device_id,scanned_at,scanned_date_jst,spot_name,reason,created_at) SELECT ?,?,?,?,?,?,datetime(?) WHERE NOT EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE device_id=? AND checkin_date_jst=?) AND NOT EXISTS (SELECT 1 FROM checkin_pending_reviews WHERE device_id=? AND scanned_date_jst=?) AND (SELECT count(*) FROM checkin_pending_reviews WHERE device_id=? AND created_at>=datetime(?,'-7 days'))<7 ON CONFLICT DO NOTHING")
+    .bind(v.requestId,v.deviceId,v.scannedAt,v.dayJst,v.spotName,reason,new Date(v.receivedAt).toISOString(),v.deviceId,v.dayJst,v.deviceId,v.dayJst,v.deviceId,new Date(v.receivedAt).toISOString()).run();
   const claim=await findClaim(db,v); if(claim) return claim;
   const row=await db.prepare("SELECT device_id,scanned_date_jst,status FROM checkin_pending_reviews WHERE request_id=?").bind(v.requestId).first();
   if(row) {
@@ -531,7 +531,7 @@ async function secureQrCheckin(env,b,receivedAt) {
   }
   const age=receivedAt-at.getTime();
   if(age>CHECKIN_TIME_POLICY.maxAgeMs) return result(403,"checkin_expired","来店受付から90日を過ぎました。店舗にご確認ください。",{retryable:false});
-  if(age < -CHECKIN_TIME_POLICY.maxFutureMs) return result(400,"checkin_future","端末の日時をご確認ください。",{retryable:false});
+  if(age < -CHECKIN_TIME_POLICY.maxFutureMs || dayJst > getJstDate(new Date(receivedAt))) return result(400,"checkin_future","端末の日時をご確認ください。",{retryable:false});
   const values=approvedQrValues(env.CHECKIN_QR_VALUES);
   // Never fall back to arbitrary non-empty QR if missing/malformed configuration.
   if(!values) return result(503,"qr_not_configured","現在受付を確認できません。来店記録を保存し再送します。");
@@ -545,9 +545,18 @@ async function secureQrCheckin(env,b,receivedAt) {
   if(age>AUTO_AGE_MS) return queueReview(db,v,"older_than_48h");
   const schedule=await scheduleState(dayJst);
   if(schedule!=="open") return queueReview(db,v,schedule==="not_listed"?"not_scheduled":"schedule_unavailable");
-  const guard={sql:"NOT EXISTS (SELECT 1 FROM checkin_pending_reviews WHERE device_id=? AND scanned_date_jst=? AND status='pending')",args:[deviceId,dayJst]};
+  const guard={sql:"NOT EXISTS (SELECT 1 FROM checkin_pending_reviews WHERE device_id=? AND scanned_date_jst=?)",args:[deviceId,dayJst]};
+  const retroactive=dayJst<getJstDate(new Date(receivedAt));
+  if(retroactive) {
+    // At most one previous-day automatic award per device in a rolling 48 hours.
+    const recentSql="SELECT 1 FROM checkin_claims_v2 WHERE device_id=? AND checkin_date_jst<date(created_at,'+9 hours') AND created_at>=datetime(?,'-48 hours')";
+    const args=[deviceId,new Date(receivedAt).toISOString()];
+    if(await db.prepare(recentSql+" LIMIT 1").bind(...args).first()) return queueReview(db,v,"retroactive_limit");
+    guard.sql+=" AND NOT EXISTS ("+recentSql+")";guard.args.push(...args);
+  }
   if(requireQrPermission) {guard.sql+=" AND EXISTS (SELECT 1 FROM qr_allowed_devices WHERE device_id=? AND enabled=1)";guard.args.push(deviceId);}
   const outcome=await grantCheckinPoint(db,{...v,guard});
+  if(retroactive && outcome.body.code==="checkin_permission_changed" && (!requireQrPermission || await qrAllowed(db,deviceId))) return queueReview(db,v,"retroactive_limit_or_review");
   await auditCheckin(db,v,outcome.status===200?"accepted":"not_granted",outcome.body.code||outcome.body.error||"");
   return outcome;
 }
