@@ -555,9 +555,9 @@ async function secureQrCheckin(env,b,receivedAt) {
     guard.sql+=" AND NOT EXISTS ("+recentSql+")";guard.args.push(...args);
   }
   if(requireQrPermission) {guard.sql+=" AND EXISTS (SELECT 1 FROM qr_allowed_devices WHERE device_id=? AND enabled=1)";guard.args.push(deviceId);}
-  const outcome=await grantCheckinPoint(db,{...v,guard});
+  const outcome=await grantCheckinPoint(db,{...v,guard,auditReason:requireQrPermission?"qr_exception":"qr_transition"});
   if(retroactive && outcome.body.code==="checkin_permission_changed" && (!requireQrPermission || await qrAllowed(db,deviceId))) return queueReview(db,v,"retroactive_limit_or_review");
-  await auditCheckin(db,v,outcome.status===200?"accepted":"not_granted",outcome.body.code||outcome.body.error||"");
+  if(outcome.status!==200) await auditCheckin(db,v,"not_granted",outcome.body.code||outcome.body.error||"");
   return outcome;
 }
 async function handleCheckinAdmin(db,path,method,request) {
@@ -592,7 +592,7 @@ async function handleCheckinAdmin(db,path,method,request) {
       // Only mark duplicate-day if the actual day is already granted.
       await db.prepare("UPDATE checkin_pending_reviews SET status='rejected',reviewed_at=datetime('now'),review_note='duplicate_day' WHERE request_id=? AND status='pending' AND (EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE device_id=? AND checkin_date_jst=?) OR EXISTS (SELECT 1 FROM checkin_logs WHERE device_id=? AND date(checked_in_at,'+9 hours')=?))").bind(id,v.deviceId,v.dayJst,v.deviceId,v.dayJst).run();
     }
-    await auditCheckin(db,v,outcome.status===200?"approved":"not_granted","admin_review");
+    if(outcome.status!==200) await auditCheckin(db,v,"not_granted","admin_review");
     return outcome;
   }
   return null;
@@ -673,12 +673,12 @@ async function grantCheckinPoint(db, visit) {
     db.prepare("INSERT OR IGNORE INTO devices (device_id) VALUES (?)").bind(deviceId),
     db.prepare(
       "INSERT INTO checkin_claims_v2 " +
-      "(request_id, device_id, checkin_date_jst, attempt_id) " +
-      "SELECT ?, ?, ?, ? WHERE NOT EXISTS (" +
+      "(request_id, device_id, checkin_date_jst, attempt_id, created_at) " +
+      "SELECT ?, ?, ?, ?, datetime(?) WHERE NOT EXISTS (" +
       "SELECT 1 FROM checkin_logs WHERE device_id = ? " +
       "AND date(checked_in_at, '+9 hours') = ?" +
       ") AND "+guard.sql+" ON CONFLICT DO NOTHING"
-    ).bind(requestId, deviceId, dayJst, attemptId, deviceId, dayJst,...guard.args),
+    ).bind(requestId, deviceId, dayJst, attemptId, new Date(visit.receivedAt??Date.now()).toISOString(),deviceId, dayJst,...guard.args),
     db.prepare(
       "UPDATE stamp_points SET current_points = COALESCE(current_points, 0) + 1 WHERE device_id = ? " +
       "AND EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE request_id = ? AND attempt_id = ?)"
@@ -696,6 +696,8 @@ async function grantCheckinPoint(db, visit) {
       "SELECT 1 FROM checkin_claims_v2 WHERE request_id = ? AND attempt_id = ?)"
     ).bind(deviceId, spotName, scannedAt, requestId, attemptId)
   ];
+  // Record each newly awarded point atomically, including exception QR and manual approval.
+  statements.push(db.prepare("INSERT INTO checkin_audit_logs(device_id,request_id,method,result,reason) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE request_id=? AND attempt_id=?)").bind(deviceId,requestId,visit.method||"qr",visit.method==="review"?"approved":"accepted",visit.auditReason||(visit.method==="review"?"admin_review":""),requestId,attemptId));
   if(visit.method==="review") statements.push(db.prepare("UPDATE checkin_pending_reviews SET status='approved',reviewed_at=datetime('now'),review_note=? WHERE request_id=? AND status='pending' AND EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE request_id=? AND attempt_id=?)").bind(visit.reviewNote,requestId,requestId,attemptId));
   await db.batch(statements);
   const recorded = await db.prepare(
