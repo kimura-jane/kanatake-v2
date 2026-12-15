@@ -70,17 +70,6 @@
         <button class="btn btn-secondary btn-full" id="notices-more-btn" style="display:none;">もっと見る</button>
       </div>
 
-      <div class="section-card visit-points-section">
-        <h2 class="section-title">来店ポイント</h2>
-        <div class="stamp-card">
-          <div class="stamp-grid" id="stamp-grid" aria-hidden="true"></div>
-          <p class="stamp-count"><span id="stamp-current">0</span><span> / 20 ポイント</span></p>
-          <p class="stamp-reward">20ポイントで「女神のほほえみ」プレゼント！</p>
-          <button class="btn btn-primary" id="redeem-btn" style="display:none;">🎁 特典を受け取る</button>
-          <p class="coupon-warning" id="coupon-operation-status" aria-live="polite"></p>
-          <button class="btn btn-secondary" id="coupon-operation-retry" style="display:none;">前回の操作を再確認</button>
-        </div>
-      </div>
 
       <div class="section-card">
         <h2 class="section-title">📅 出店カレンダー</h2>
@@ -264,15 +253,39 @@
 
     <!-- ===== QRスキャン ===== -->
     <section class="page" id="page-qr">
+      <div class="section-card visit-points-section">
+        <h2 class="section-title">来店ポイント</h2>
+        <div class="stamp-card">
+          <div class="stamp-grid" id="stamp-grid" aria-hidden="true"></div>
+          <p class="stamp-count"><span id="stamp-current">0</span><span> / 20 ポイント</span></p>
+          <p class="stamp-reward">20ポイントで「女神のほほえみ」プレゼント！</p>
+          <button class="btn btn-primary" id="redeem-btn" style="display:none;">🎁 特典を受け取る</button>
+          <p class="coupon-warning" id="coupon-operation-status" aria-live="polite"></p>
+          <button class="btn btn-secondary" id="coupon-operation-retry" style="display:none;">前回の操作を再確認</button>
+        </div>
+      </div>
       <div class="qr-container">
-        <h2 class="section-title">📷 来店チェックイン</h2>
-        <p class="qr-desc">お店のQRコードをスキャンしてポイントGET！</p>
-        <div id="qr-reader" class="qr-reader"></div>
-        <button class="btn btn-large btn-qr" id="qr-start-btn">📷 QRスキャン開始</button>
-        <p id="qr-result" class="result-text"></p>
-        <p class="qr-note">※ 1日1回。来店チェックインのため、位置情報を取得していいですか？</p>
+        <h2 class="section-title">来店受付</h2>
+        <div id="nfc-visit-panel" hidden>
+          <p class="qr-desc" id="nfc-visit-message">お店のマークにスマホをタッチ</p>
+          <button type="button" class="btn btn-secondary" id="nfc-visit-start" hidden>読み取りを開始</button>
+        </div>
+        <div id="qr-visit-panel">
+          <div id="qr-reader" class="qr-reader"></div>
+          <button class="btn btn-large btn-qr" id="qr-start-btn">QRコードを読み取る</button>
+          <p class="qr-note" id="qr-transition-note" hidden>2月1日から原則タッチ方式に変わります。</p>
+        </div>
+        <p id="qr-result" class="result-text" aria-live="polite"></p>
+        <p class="qr-note" id="visit-policy-message" aria-live="polite"></p>
+        <p class="qr-note">1日1回・1ポイント</p>
         <p class="qr-note" id="qr-pending-status" aria-live="polite"></p>
         <details class="qr-note" id="qr-pending-details" hidden></details>
+      </div>
+      <div class="section-card">
+        <h2 class="section-title">来店履歴</h2>
+        <div id="checkin-history" class="checkin-history">
+          <p class="loading-text">読み込み中…</p>
+        </div>
       </div>
     </section>
 
@@ -383,12 +396,6 @@
         <p id="birth-month-result" class="result-text"></p>
       </div>
 
-      <div class="section-card">
-        <h2 class="section-title">📋 来店履歴</h2>
-        <div id="checkin-history" class="checkin-history">
-          <p class="loading-text">読み込み中…</p>
-        </div>
-      </div>
 
       <div class="section-card">
         <h2 class="section-title">📤 シェア</h2>
@@ -433,8 +440,8 @@
       <span class="nav-label">クーポン</span>
     </button>
     <button class="nav-btn nav-qr" data-page="qr">
-      <span class="nav-qr-circle">📷</span>
-      <span class="nav-label">QR</span>
+      <span class="nav-qr-circle" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="18" rx="2"/><path d="M8 17h1m7-9a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></span>
+      <span class="nav-label">来店</span>
     </button>
     <button class="nav-btn" data-page="reviews">
       <span class="nav-icon">💬</span>
@@ -502,6 +509,7 @@
 
 <script src="checkin-offline.js"></script>
 <script src="coupon-operations.js"></script>
+<script src="visit-nfc.js"></script>
 <script src="app.js"></script>
 <script src="sales-config.js"></script>
 <script src="sales-board.js"></script>
