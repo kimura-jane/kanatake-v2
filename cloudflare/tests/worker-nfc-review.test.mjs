@@ -9,6 +9,7 @@ function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec("PRAGMA foreign_keys=ON; CREATE TABLE devices(device_id TEXT PRIMARY KEY,created_at TEXT DEFAULT(datetime('now')),welcome_coupon_used INTEGER DEFAULT 0,birth_month INTEGER,birthday_coupon_used_year INTEGER); CREATE TABLE stamp_points(device_id TEXT PRIMARY KEY,current_points INTEGER DEFAULT 0,total_redeemed INTEGER DEFAULT 0,megami_coupon_active INTEGER DEFAULT 0); CREATE TABLE checkin_claims_v2(request_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,checkin_date_jst TEXT NOT NULL,attempt_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT(datetime('now')),UNIQUE(device_id,checkin_date_jst)); CREATE TABLE checkin_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,location_id INTEGER NOT NULL,checked_in_at TEXT DEFAULT(datetime('now')),spot_name TEXT DEFAULT ''); CREATE TABLE coupon_operations_v1(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,operation TEXT NOT NULL,request_id TEXT NOT NULL,coupon_generation INTEGER NOT NULL,attempt_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT(datetime('now')),UNIQUE(device_id,operation,request_id)); CREATE TABLE reviews(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,nickname TEXT NOT NULL,body TEXT NOT NULL,approved INTEGER DEFAULT 0,owner_reply TEXT,owner_reply_at TEXT,created_at TEXT DEFAULT(datetime('now')));");
  sql.exec(ddl);
+ sql.exec(readFileSync(new URL('../migration-nfc-credentials.sql',import.meta.url),'utf8'));
  const DB={
   prepare(query){return statement(query,[]);},
   async batch(items){
@@ -25,7 +26,7 @@ function fixture(){
    }
    return {bind(...a){return statement(query,a);},execute,async first(){return execute().results[0]??null;},async all(){return execute();},async run(){return execute();}};
  }
- const env={DB,ADMIN_PASSWORD:'test-password-only',CHECKIN_QR_VALUES:JSON.stringify(['store-fixture'])};
+ const env={DB,ADMIN_PASSWORD:'test-password-only'};
  function day(iso){return new Date(Date.parse(iso)+32400000).toISOString().slice(0,10);}
  function payload(id,request,at,extra={}){return {device_id:id,request_id:request,qr_data:'store-fixture',scanned_at:at,scanned_date_jst:day(at),...extra};}
  async function call(path,body,now='2027-01-31T03:00:00Z',options={}){
@@ -55,13 +56,12 @@ test('exact QR, existing request replay and cross-request daily duplicate',async
  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM checkin_logs').get().n,1);
  assert.equal(f.sql.prepare("SELECT count(*) AS n FROM checkin_audit_logs WHERE result='accepted'").get().n,1);
 });
-test('invalid QR, missing config and legacy route do not grant',async()=>{
+test('arbitrary nonempty QR remains accepted; empty QR and legacy route do not grant',async()=>{
  const f=fixture(),p=f.payload('d','r',t0);
- assert.equal((await f.call('/checkin-v2',{...p,qr_data:'other'})).status,403);
- delete f.env.CHECKIN_QR_VALUES;
- assert.equal((await f.call('/checkin-v2',p)).status,503);
+ assert.equal((await f.call('/checkin-v2',{...p,qr_data:' '})).status,400);
+ assert.equal((await f.call('/checkin-v2',{...p,qr_data:'any QR text'})).status,200);
  assert.equal((await f.call('/checkin',{device_id:'d',latitude:0,longitude:0,spot_lat:0,spot_lng:0})).status,426);
- assert.equal(f.points('d'),0);
+ assert.equal(f.points('d'),1);
 });
 test('server cutoff at JST midnight; permit and revoke with existing device, no extra registration',async()=>{
  const f=fixture();f.sql.prepare('INSERT INTO devices(device_id) VALUES(?)').run('d');
@@ -113,7 +113,7 @@ test('expired, future and NFC unsupported do not grant',async()=>{
  const f=fixture();
  assert.equal((await f.call('/checkin-v2',f.payload('d','a','2026-09-01T03:00:00Z'))).body.code,'checkin_expired');
  assert.equal((await f.call('/checkin-v2',f.payload('d','b','2027-02-01T03:00:00Z'))).body.code,'checkin_future');
- assert.equal((await f.call('/checkin-v2',f.payload('d','c',t0,{checkin_method:'nfc'}))).body.code,'unsupported_checkin_method');
+ assert.equal((await f.call('/checkin-v2',f.payload('d','c',t0,{checkin_method:'nfc'}))).body.code,'nfc_not_enabled');
  assert.equal(f.points('d'),0);
 });
 test('JST birthday and existing 20-point coupon operation',async()=>{
@@ -124,4 +124,50 @@ test('JST birthday and existing 20-point coupon operation',async()=>{
  assert.equal(b.body.is_birth_month,true);
  const r=await f.call('/redeem-points',{device_id:'d',required_points:20,request_id:'coupon1',coupon_generation:0},cutoff);
  assert.equal(r.status,200);assert.equal(f.points('d'),1);
+});
+
+test('NFC admin provisioning, token hash, gate, UID/counter validation and replay',async()=>{
+ const f=fixture(),uid='04aabbccddeeff';
+ const create={uid,action:'register',label:'fixture tag'};
+ assert.equal((await f.call('/admin/nfc-tags',create)).status,401);
+ assert.equal((await f.call('/admin/nfc-tags',undefined)).status,401);
+ const provision=await f.call('/admin/nfc-tags',create,t0,{admin:true});
+ assert.equal(provision.status,200);
+ const token=provision.body.token;
+ assert.match(token,/^[0-9a-f]{64}$/);
+ assert.notEqual(f.sql.prepare('SELECT token_hash FROM nfc_tag_credentials WHERE uid=?').get(uid).token_hash,token);
+ const p=f.payload('a','nfc1',t0,{qr_data:undefined,checkin_method:'nfc',nfc_uid:uid,nfc_counter:'000001',nfc_token:token,nfc_source:'ios_background'});
+ assert.equal((await f.call('/checkin-v2',p)).body.code,'nfc_not_enabled');
+ f.env.NFC_CHECKIN_ENABLED='1';
+ assert.equal((await f.call('/checkin-v2',p)).body.code,'nfc_tag_not_allowed');
+ assert.equal((await f.call('/admin/nfc-tags',{uid,action:'update',enabled:1},t0,{admin:true})).status,200);
+ assert.equal((await f.call('/checkin-v2',{...p,nfc_source:'url'})).body.code,'invalid_nfc_read');
+ assert.equal((await f.call('/checkin-v2',{...p,nfc_uid:'04ffffffffffff'})).body.code,'nfc_tag_not_allowed');
+ assert.equal((await f.call('/checkin-v2',{...p,nfc_token:'0'.repeat(64)})).body.code,'nfc_tag_not_allowed');
+ assert.equal((await f.call('/checkin-v2',p)).status,200);
+ assert.equal((await f.call('/checkin-v2',p)).status,200);
+ assert.equal(f.points('a'),1);
+ assert.equal(f.sql.prepare('SELECT count(*) AS n FROM nfc_tag_reads').get().n,1);
+ assert.equal((await f.call('/checkin-v2',{...p,request_id:'nfc2',device_id:'b'})).body.code,'checkin_pending_review');
+ assert.equal(f.points('b'),0);
+ assert.equal((await f.call('/checkin-v2',f.payload('a','qr1',t0))).status,409);
+ const list=await f.call('/admin/nfc-tags',undefined,t0,{admin:true});
+ assert.equal(list.body.tags[0].enabled,1);
+ assert.equal('token' in list.body.tags[0],false);
+ assert.equal('token_hash' in list.body.tags[0],false);
+ assert.equal((await f.call('/admin/nfc-tags',{uid,action:'update',enabled:0},t0,{admin:true})).status,200);
+ assert.equal((await f.call('/checkin-v2',{...p,device_id:'c',request_id:'nfc3',nfc_counter:'000002'})).body.code,'nfc_tag_not_allowed');
+});
+test('NFC works after cutoff; token rotation disables tag and rejects old token',async()=>{
+ const f=fixture(),uid='04aabbccddeeff';f.env.NFC_CHECKIN_ENABLED='1';
+ const create=await f.call('/admin/nfc-tags',{uid,action:'register'},cutoff,{admin:true});
+ const old=create.body.token;
+ assert.equal((await f.call('/admin/nfc-tags',{uid,action:'register'},cutoff,{admin:true})).status,409);
+ const rotated=await f.call('/admin/nfc-tags',{uid,action:'rotate'},cutoff,{admin:true});
+ assert.equal(rotated.status,200);assert.notEqual(rotated.body.token,old);
+ assert.equal((await f.call('/admin/nfc-tags',{uid,action:'update',enabled:1},cutoff,{admin:true})).status,200);
+ const p=f.payload('d','r',cutoff,{checkin_method:'nfc',nfc_uid:uid,nfc_counter:'abcdef',nfc_token:old,nfc_source:'android_webnfc'});
+ assert.equal((await f.call('/checkin-v2',p,cutoff)).body.code,'nfc_tag_not_allowed');
+ assert.equal((await f.call('/checkin-v2',{...p,nfc_token:rotated.body.token},cutoff)).status,200);
+ assert.equal(f.points('d'),1);
 });
