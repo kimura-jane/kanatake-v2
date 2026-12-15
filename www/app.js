@@ -160,6 +160,7 @@ navBtns.forEach(btn => {
 });
 
 function switchPage(page) {
+  if (currentPage === "qr" && page !== "qr") { window.KanatakeVisit?.leave(); stopVisitQrScanner(); }
   currentPage = page;
   navBtns.forEach(b => b.classList.toggle("active", b.dataset.page === page));
   pages.forEach(p => p.classList.toggle("active", p.id === `page-${page}`));
@@ -171,7 +172,7 @@ function switchPage(page) {
     setTimeout(() => mapInstance.invalidateSize(), 100);
   }
   if (page === "reviews") loadReviews();
-  if (page === "settings") loadCheckinHistory();
+  if (page === "qr") { loadCheckinHistory(); loadPoints(); window.KanatakeVisit?.enter(); }
   if (page === "coupon") {
     loadMyCoupons();
     updateCouponOperationDisplay();
@@ -194,6 +195,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   initStampGrid();
+  window.KanatakeVisit?.init(DEVICE_ID, async payload => {
+    if (currentPage !== "qr") switchPage("qr");
+    await stopVisitQrScanner();
+    await processCheckin(null, payload);
+  }).catch(e => console.warn("visit initialization failed", e));
   await loadPoints();
   await updateCouponOperationDisplay();
   await loadNotices();
@@ -1283,9 +1289,14 @@ async function useMyCoupon(code, couponId) {
 let html5QrCode = null;
 let qrProcessing = false;
 let qrStarting = false;
+async function stopVisitQrScanner() {
+  const reader=html5QrCode;
+  html5QrCode=null;
+  if(reader){try{await reader.stop();}catch{} try{await reader.clear();}catch{}}
+}
 
 document.getElementById("qr-start-btn").addEventListener("click", async () => {
-  if (qrProcessing || qrStarting) return;
+  if (qrProcessing || qrStarting || currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
   const startBtn = document.getElementById("qr-start-btn");
   const resultEl = document.getElementById("qr-result");
   resultEl.className = "result-text";
@@ -1324,7 +1335,7 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
       },
       async (decodedText) => {
         // 同じQRが複数フレームで検出されても、受付は一度だけ処理する。
-        if (qrProcessing || html5QrCode !== reader) return;
+        if (qrProcessing || html5QrCode !== reader || currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
         qrProcessing = true;
         try {
           await reader.stop();
@@ -1344,6 +1355,7 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
       },
       () => {}
     );
+    if (html5QrCode !== reader || currentPage !== "qr") { try { await reader.stop(); } catch {} try { await reader.clear(); } catch {} }
   } catch (e) {
     if (reader && html5QrCode === reader) {
       html5QrCode = null;
@@ -1403,16 +1415,18 @@ async function updatePendingCheckinDisplay() {
     const records = await window.KanatakeOfflineCheckin.pendingRecords();
     const pending = records.filter(function (item) { return item.status === "pending"; }).length;
     const rejected = records.filter(function (item) { return item.status === "rejected"; }).length;
-    el.textContent = pending || rejected ?
+    const reviewing = records.filter(function (item) { return item.status === "review"; }).length;
+    el.textContent = pending || rejected || reviewing ?
       "未確定の来店記録: " + pending + "件" +
+      (reviewing ? " ／ 店舗確認中: " + reviewing + "件" : "") +
       (rejected ? " ／ 確認が必要: " + rejected + "件" : "") : "";
 
     // 期限切れを含め、端末に残した受付の日時と理由を個別に確認できる。
     // QR本文・端末IDは画面に出さない。文字列はtextContentで安全に表示する。
     if (details) {
       details.replaceChildren();
-      details.hidden = !(pending || rejected);
-      if (pending || rejected) {
+      details.hidden = !(pending || rejected || reviewing);
+      if (pending || rejected || reviewing) {
         const summary = document.createElement("summary");
         summary.textContent = "仮受付の記録を確認する（" + records.length + "件）";
         details.appendChild(summary);
@@ -1426,7 +1440,7 @@ async function updatePendingCheckinDisplay() {
               timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit",
               day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false
             }).format(dt) : "日時不明";
-          const status = item.status === "rejected" ? "確認が必要" : "仮受付";
+          const status = item.status === "rejected" ? "確認が必要" : item.status === "review" ? "店舗確認中" : "仮受付";
           li.textContent = when + " ／ " + status +
             (item.status === "rejected" && item.error ? " ／ " + item.error : "");
           list.appendChild(li);
@@ -1448,6 +1462,7 @@ async function retryPendingCheckins() {
     const result = await window.KanatakeOfflineCheckin.flush();
     if (result.confirmed.length || result.already.length) {
       await loadPoints();
+      if (currentPage === "qr") await loadCheckinHistory();
     }
   } catch (e) {
     console.warn("check-in retry failed:", e);
@@ -1455,7 +1470,7 @@ async function retryPendingCheckins() {
   await updatePendingCheckinDisplay();
 }
 
-async function processCheckin(qrText) {
+async function processCheckin(qrText, nfcPayload = null) {
   const resultEl = document.getElementById("qr-result");
   const checkin = window.KanatakeOfflineCheckin;
   if (!checkin) {
@@ -1464,20 +1479,16 @@ async function processCheckin(qrText) {
     return;
   }
   resultEl.className = "result-text loading";
-  resultEl.textContent = "⏳ QRコードを確認中…";
+  resultEl.textContent = "来店記録を確認中…";
 
   // 出店情報は取得できた場合だけ使う。通信やGPSで受付を中断しない。
   const todaySpot = getTodaySpot();
-  const location = await getOptionalCheckinLocation();
   let queued;
   try {
     queued = await checkin.enqueue({
       device_id: DEVICE_ID,
-      qr_data: qrText,
-      spot_name: todaySpot ? todaySpot.name : "",
-      latitude: location ? location.latitude : null,
-      longitude: location ? location.longitude : null,
-      accuracy: location ? location.accuracy : null
+      ...(nfcPayload || { qr_data: qrText }),
+      spot_name: todaySpot ? todaySpot.name : ""
     });
   } catch (e) {
     resultEl.className = "result-text error";
@@ -1494,14 +1505,19 @@ async function processCheckin(qrText) {
     const confirmed = summary.confirmed.find(function (item) { return item.id === id; });
     const already = summary.already.find(function (item) { return item.id === id; });
     const rejected = summary.rejected.find(function (item) { return item.id === id; });
+    const reviewing = summary.reviewing?.some(function (item) { return item.id === id; });
     if (confirmed) {
       resultEl.className = "result-text success";
       resultEl.textContent = "🎉 チェックイン成功！1ポイント付与されました。";
       await loadPoints();
+      if (currentPage === "qr") await loadCheckinHistory();
     } else if (already) {
       resultEl.className = "result-text error";
       resultEl.textContent = "本日はすでにチェックイン済みです";
       await loadPoints();
+    } else if (reviewing) {
+      resultEl.className = "result-text";
+      resultEl.textContent = "店舗で確認中です。ポイントはまだ加算されていません。";
     } else if (rejected) {
       resultEl.className = "result-text error";
       resultEl.textContent = "❌ サーバーで受付できませんでした: " + rejected.error;
