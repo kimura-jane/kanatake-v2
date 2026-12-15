@@ -1,6 +1,6 @@
 // REVIEW CANDIDATE: based on worker-1.4.0.js and pasted production Worker.
-// Do not deploy before configuring CHECKIN_QR_VALUES and verifying installed clients.
-// NFC remains disabled until hardware/client integration has been verified.
+// Keep NFC_CHECKIN_ENABLED unset until hardware/client integration is verified.
+// Arbitrary nonempty QR is intentionally supported per operator requirement.
 
 export default {
   async fetch(request, env) {
@@ -188,10 +188,10 @@ export default {
         if (!id) return json({error:"device_id required"},400,headers);
         const exception = await qrAllowed(env.DB,id);
         return json({ok:true,qr_allowed:receivedAt < QR_CUTOFF || exception,qr_exception:exception,
-          nfc_enabled:false,qr_cutoff_jst:"2027-02-01T00:00:00+09:00",server_time:new Date(receivedAt).toISOString()},200,headers);
+          nfc_enabled:env.NFC_CHECKIN_ENABLED==="1",qr_cutoff_jst:"2027-02-01T00:00:00+09:00",server_time:new Date(receivedAt).toISOString()},200,headers);
       }
       if (path === "/checkin-v2" && method === "POST") {
-        const result = await secureQrCheckin(env, await readBody(request), receivedAt);
+        const result = await secureCheckin(env, await readBody(request), receivedAt);
         return json(result.body,result.status,headers);
       }
       // Untrusted coordinates never constitute visit proof.
@@ -458,11 +458,20 @@ const AUTO_AGE_MS = 48 * 3600000;
 const FEED_URL = "https://kimura-jane.github.io/kanatae-app/spots-feed.json";
 function validId(v) { return typeof v === "string" && v.trim() && v.trim().length <= 128 ? v.trim() : ""; }
 function result(status,code,error,extra={}) { return {status,body:{ok:false,code,error,...extra}}; }
-function approvedQrValues(raw) {
-  try {
-    const v=JSON.parse(raw);
-    return Array.isArray(v) && v.length>0 && v.every(x=>typeof x==="string" && x.trim() && x.length<=4096) ? new Set(v) : null;
-  } catch { return null; }
+function validUid(v) {
+  return typeof v==="string" && /^[0-9a-f]{14}$/i.test(v) ? v.toLowerCase() : "";
+}
+function validToken(v) { return typeof v==="string" && /^[0-9a-f]{64}$/.test(v); }
+function validCounter(v) { return typeof v==="string" && /^[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : ""; }
+async function tokenHash(token) {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
+function newTagToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function nfcTagActive(db,uid,hash) {
+  return !!(await db.prepare("SELECT 1 AS allowed FROM nfc_tags t JOIN nfc_tag_credentials c ON c.uid=t.uid WHERE t.uid=? AND t.enabled=1 AND c.token_hash=?").bind(uid,hash).first());
 }
 async function qrAllowed(db,id) {
   return !!(await db.prepare("SELECT 1 AS allowed FROM qr_allowed_devices WHERE device_id=? AND enabled=1").bind(id).first());
@@ -514,14 +523,15 @@ async function queueReview(db,v,reason) {
   if(claimed) return {status:409,body:{error:"already checked in today"}};
   return result(403,"checkin_review_limit","確認受付の上限に達しました。店舗にご相談ください。",{retryable:false});
 }
-async function secureQrCheckin(env,b,receivedAt) {
+async function secureCheckin(env,b,receivedAt) {
   const db=env.DB, deviceId=validId(b.device_id), requestId=validId(b.request_id);
   const qr=typeof b.qr_data==="string"?b.qr_data:"", time=typeof b.scanned_at==="string"?b.scanned_at:"";
   const dayJst=typeof b.scanned_date_jst==="string"?b.scanned_date_jst:"", at=new Date(time);
-  if(b.checkin_method!==undefined && b.checkin_method!=="qr") return result(400,"unsupported_checkin_method","この受付方法はまだ利用できません。");
-  if(!deviceId||!requestId||!qr.trim()||qr.length>4096||!ISO_INSTANT_RE.test(time)||!Number.isFinite(at.getTime())||getJstDate(at)!==dayJst)
+  const method=b.checkin_method===undefined?"qr":b.checkin_method;
+  if(!["qr","nfc"].includes(method)) return result(400,"unsupported_checkin_method","この受付方法はまだ利用できません。");
+  if(!deviceId||!requestId||(method==="qr"&&(!qr.trim()||qr.length>4096))||!ISO_INSTANT_RE.test(time)||!Number.isFinite(at.getTime())||getJstDate(at)!==dayJst)
     return result(400,"invalid_checkin_payload","来店記録の内容が不正です。");
-  const v={deviceId,requestId,dayJst,scannedAt:at.toISOString(),receivedAt,spotName:typeof b.spot_name==="string"?b.spot_name.slice(0,200):"",method:"qr",reviewProtocol:b.review_protocol};
+  const v={deviceId,requestId,dayJst,scannedAt:at.toISOString(),receivedAt,spotName:typeof b.spot_name==="string"?b.spot_name.slice(0,200):"",method,reviewProtocol:b.review_protocol};
   const replay=await findClaim(db,v); if(replay) return replay;
   const pending=await db.prepare("SELECT device_id,scanned_date_jst,status FROM checkin_pending_reviews WHERE request_id=?").bind(requestId).first();
   if(pending) {
@@ -532,11 +542,22 @@ async function secureQrCheckin(env,b,receivedAt) {
   const age=receivedAt-at.getTime();
   if(age>CHECKIN_TIME_POLICY.maxAgeMs) return result(403,"checkin_expired","来店受付から90日を過ぎました。店舗にご確認ください。",{retryable:false});
   if(age < -CHECKIN_TIME_POLICY.maxFutureMs || dayJst > getJstDate(new Date(receivedAt))) return result(400,"checkin_future","端末の日時をご確認ください。",{retryable:false});
-  const values=approvedQrValues(env.CHECKIN_QR_VALUES);
-  // Never fall back to arbitrary non-empty QR if missing/malformed configuration.
-  if(!values) return result(503,"qr_not_configured","現在受付を確認できません。来店記録を保存し再送します。");
-  if(!values.has(qr)) return result(403,"invalid_store_qr","店舗指定のQRコードを読み取ってください。",{retryable:false});
-  const requireQrPermission=receivedAt>=QR_CUTOFF;
+  let nfc=null;
+  if(method==="nfc") {
+    if(env.NFC_CHECKIN_ENABLED!=="1") return result(403,"nfc_not_enabled","NFC受付はまだ開始していません。",{retryable:false});
+    const uid=validUid(b.nfc_uid),counter=validCounter(b.nfc_counter);
+    // Source is a client assertion, NOT cryptographic proof of a physical scan.
+    if(!uid||!counter||!validToken(b.nfc_token)||!["ios_background","ios_reader","android_webnfc"].includes(b.nfc_source))
+      return result(400,"invalid_nfc_read","NFCタグを読み取ってください。",{retryable:false});
+    const hash=await tokenHash(b.nfc_token);
+    if(!await nfcTagActive(db,uid,hash)) return result(403,"nfc_tag_not_allowed","このNFCタグは利用できません。",{retryable:false});
+    nfc={uid,counter,hash};
+    const used=await db.prepare("SELECT device_id,request_id FROM nfc_tag_reads WHERE uid=? AND counter=?").bind(uid,counter).first();
+    if(used && used.device_id!==deviceId) return queueReview(db,v,"nfc_counter_reused");
+    if(used) return result(409,"nfc_read_reused","もう一度NFCタグを読み取ってください。",{retryable:false});
+  }
+  // Intentionally accept any nonempty QR. This does not prove a store visit.
+  const requireQrPermission=method==="qr" && receivedAt>=QR_CUTOFF;
   const exception=requireQrPermission && await qrAllowed(db,deviceId);
   if(requireQrPermission && !exception) {
     if(at.getTime()<QR_CUTOFF) return queueReview(db,v,"pre_cutoff_offline");
@@ -555,12 +576,49 @@ async function secureQrCheckin(env,b,receivedAt) {
     guard.sql+=" AND NOT EXISTS ("+recentSql+")";guard.args.push(...args);
   }
   if(requireQrPermission) {guard.sql+=" AND EXISTS (SELECT 1 FROM qr_allowed_devices WHERE device_id=? AND enabled=1)";guard.args.push(deviceId);}
-  const outcome=await grantCheckinPoint(db,{...v,guard,auditReason:requireQrPermission?"qr_exception":"qr_transition"});
-  if(retroactive && outcome.body.code==="checkin_permission_changed" && (!requireQrPermission || await qrAllowed(db,deviceId))) return queueReview(db,v,"retroactive_limit_or_review");
+  if(nfc) {
+    guard.sql+=" AND EXISTS (SELECT 1 FROM nfc_tags t JOIN nfc_tag_credentials c ON c.uid=t.uid WHERE t.uid=? AND t.enabled=1 AND c.token_hash=?) AND NOT EXISTS (SELECT 1 FROM nfc_tag_reads WHERE uid=? AND counter=?)";
+    guard.args.push(nfc.uid,nfc.hash,nfc.uid,nfc.counter);
+  }
+  const outcome=await grantCheckinPoint(db,{...v,guard,nfc,auditReason:nfc?"nfc_registered_tag":requireQrPermission?"qr_exception":"qr_transition"});
+  if(nfc && outcome.body.code==="checkin_permission_changed" && await nfcTagActive(db,nfc.uid,nfc.hash)) {
+    const used=await db.prepare("SELECT device_id FROM nfc_tag_reads WHERE uid=? AND counter=?").bind(nfc.uid,nfc.counter).first();
+    if(used && used.device_id!==deviceId) return queueReview(db,v,"nfc_counter_reused");
+    if(used) return result(409,"nfc_read_reused","もう一度NFCタグを読み取ってください。",{retryable:false});
+  }
+  if(retroactive && outcome.body.code==="checkin_permission_changed" && (!nfc || await nfcTagActive(db,nfc.uid,nfc.hash)) && (!requireQrPermission || await qrAllowed(db,deviceId))) return queueReview(db,v,"retroactive_limit_or_review");
   if(outcome.status!==200) await auditCheckin(db,v,"not_granted",outcome.body.code||outcome.body.error||"");
   return outcome;
 }
 async function handleCheckinAdmin(db,path,method,request) {
+  if(path==="/admin/nfc-tags" && method==="GET") {
+    const rows=await db.prepare("SELECT t.uid,t.label,t.enabled,t.created_at,t.updated_at,CASE WHEN c.uid IS NULL THEN 0 ELSE 1 END AS provisioned,(SELECT max(r.created_at) FROM nfc_tag_reads r WHERE r.uid=t.uid) AS last_read_at FROM nfc_tags t LEFT JOIN nfc_tag_credentials c ON c.uid=t.uid ORDER BY t.enabled DESC,t.updated_at DESC,t.uid").all();
+    return {status:200,body:{tags:rows.results}};
+  }
+  if(path==="/admin/nfc-tags" && method==="POST") {
+    const b=await readBody(request),uid=validUid(b.uid);
+    if(!uid || !["register","rotate","update"].includes(b.action) || (b.label!==undefined&&(typeof b.label!=="string"||b.label.length>100))) return result(400,"invalid_tag","UIDまたは設定が不正です。");
+    if(b.action==="update") {
+      if(![0,1].includes(b.enabled)) return result(400,"invalid_tag_state","有効・無効を指定してください。");
+      const row=await db.prepare("UPDATE nfc_tags SET enabled=?,label=COALESCE(?,label),updated_at=datetime('now') WHERE uid=? AND (?=0 OR EXISTS (SELECT 1 FROM nfc_tag_credentials WHERE uid=?)) RETURNING uid").bind(b.enabled,b.label??null,uid,b.enabled,uid).first();
+      return row?{status:200,body:{ok:true}}:result(404,"tag_not_provisioned","登録済みのタグを指定してください。");
+    }
+    const current=await db.prepare("SELECT t.uid,c.uid AS credential_uid FROM nfc_tags t LEFT JOIN nfc_tag_credentials c ON c.uid=t.uid WHERE t.uid=?").bind(uid).first();
+    if(b.action==="register"&&current?.credential_uid) return result(409,"tag_exists","登録済みです。再発行を選んでください。");
+    if(b.action==="rotate"&&!current?.credential_uid) return result(404,"tag_not_provisioned","登録済みのタグを指定してください。");
+    const token=newTagToken(),hash=await tokenHash(token);
+    const statements=[];
+    if(b.action==="register") {
+      statements.push(db.prepare("INSERT INTO nfc_tags(uid,label,enabled) VALUES(?,?,0) ON CONFLICT(uid) DO NOTHING").bind(uid,b.label??""));
+      statements.push(db.prepare("INSERT INTO nfc_tag_credentials(uid,token_hash) VALUES(?,?) ON CONFLICT(uid) DO NOTHING RETURNING uid").bind(uid,hash));
+    } else {
+      statements.push(db.prepare("UPDATE nfc_tag_credentials SET token_hash=?,updated_at=datetime('now') WHERE uid=? RETURNING uid").bind(hash,uid));
+    }
+    statements.push(db.prepare("UPDATE nfc_tags SET enabled=0,label=COALESCE(?,label),updated_at=datetime('now') WHERE uid=? AND EXISTS (SELECT 1 FROM nfc_tag_credentials WHERE uid=? AND token_hash=?)").bind(b.label??null,uid,uid,hash));
+    const outcomes=await db.batch(statements);
+    if(!outcomes[b.action==="register"?1:0].results?.length) return result(409,"tag_changed","別の操作でタグが変更されました。");
+    return {status:200,body:{ok:true,uid,token,enabled:0}};
+  }
   if(path==="/admin/qr-allowed-devices" && method==="GET") {
     const rows=await db.prepare("SELECT q.device_id,q.enabled,q.note,q.created_at,q.updated_at,(SELECT max(l.checked_in_at) FROM checkin_logs l WHERE l.device_id=q.device_id) AS last_checkin_at FROM qr_allowed_devices q ORDER BY q.enabled DESC,q.updated_at DESC,q.device_id").all();
     return {status:200,body:{devices:rows.results}};
@@ -696,6 +754,7 @@ async function grantCheckinPoint(db, visit) {
       "SELECT 1 FROM checkin_claims_v2 WHERE request_id = ? AND attempt_id = ?)"
     ).bind(deviceId, spotName, scannedAt, requestId, attemptId)
   ];
+  if(visit.nfc) statements.push(db.prepare("INSERT INTO nfc_tag_reads(uid,counter,device_id,request_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE request_id=? AND attempt_id=?)").bind(visit.nfc.uid,visit.nfc.counter,deviceId,requestId,requestId,attemptId));
   // Record each newly awarded point atomically, including exception QR and manual approval.
   statements.push(db.prepare("INSERT INTO checkin_audit_logs(device_id,request_id,method,result,reason) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE request_id=? AND attempt_id=?)").bind(deviceId,requestId,visit.method||"qr",visit.method==="review"?"approved":"accepted",visit.auditReason||(visit.method==="review"?"admin_review":""),requestId,attemptId));
   if(visit.method==="review") statements.push(db.prepare("UPDATE checkin_pending_reviews SET status='approved',reviewed_at=datetime('now'),review_note=? WHERE request_id=? AND status='pending' AND EXISTS (SELECT 1 FROM checkin_claims_v2 WHERE request_id=? AND attempt_id=?)").bind(visit.reviewNote,requestId,requestId,attemptId));
