@@ -5,6 +5,11 @@ on:
     paths:
       - 'cloudflare/worker-nfc-review.mjs'
       - 'cloudflare/migration-nfc-review.sql'
+      - 'cloudflare/migration-nfc-credentials.sql'
+      - 'www/checkin-offline.js'
+      - 'www/visit-nfc.js'
+      - 'www/app.js'
+      - 'www/sw.js'
       - 'cloudflare/tests/**'
       - '.github/workflows/nfc-review-tests.yml'
   workflow_dispatch:
@@ -20,4 +25,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check cloudflare/worker-nfc-review.mjs
-      - run: node --experimental-sqlite --test cloudflare/tests/worker-nfc-review.test.mjs
+      - run: node --check www/app.js && node --check www/checkin-offline.js && node --check www/visit-nfc.js && node --check www/sw.js
+      - run: node --experimental-sqlite --test cloudflare/tests/*.test.mjs
