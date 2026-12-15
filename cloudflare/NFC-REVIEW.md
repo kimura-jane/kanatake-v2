@@ -1,22 +1,30 @@
-# NFC migration: QR security review candidate
+# NFC migration review candidate (2026-12-15)
 
-This branch is a review environment, not production. The current Worker candidate was based on cloudflare/worker-1.4.0.js and the production code provided by the operator. Do not deploy the old API repository main.
+Review branch only; no production changes. Based on cloudflare/worker-1.4.0.js and the production source provided by the operator. Do not deploy the old API repository main.
 
 ## Files
-- worker-nfc-review.mjs: complete Worker; QR phase only; NFC requests explicitly unsupported.
-- migration-nfc-review.sql: four tables already added to production D1; no token columns required.
-- tests/worker-nfc-review.test.mjs: reproducible SQLite integration tests.
-- ../www/admin.html: QR permissions and pending review UI.
+- worker-nfc-review.mjs: full Worker, including QR compatibility, QR restriction from 2027-02-01 00:00 JST, gated NFC, tag admin, and pending reviews.
+- migration-nfc-review.sql: four existing D1 tables.
+- migration-nfc-credentials.sql: two NEW additive tables, not yet applied to production D1.
+- tests/worker-nfc-review.test.mjs: Node 22 SQLite integration tests.
+- ../www/admin.html: QR permissions, pending reviews, tag provisioning, stop/enable, rotate key.
 
-## Before deploying any Worker
-1. Confirm exact QR text currently used at the shop. Configure CHECKIN_QR_VALUES as a Cloudflare secret containing a JSON array of the exact accepted strings (do not commit live values). Missing or malformed configuration returns 503 to preserve the old client's retry queue. Invalid QR returns 403. The transition is not a reason to grant arbitrary QR.
-2. Confirm the D1 binding, four new table schemas and admin password. The old /checkin route returns 426 immediately; verify active clients use /checkin-v2.
-3. Confirm production schedule feed https://kimura-jane.github.io/kanatae-app/spots-feed.json is reachable and current. Missing/mismatched dates are review-only. No GPS condition.
-4. Update admin UI concurrently. Verify old clients retain review records (403), new clients must support 202 via review_protocol:2 and poll without blocking other pending entries.
-5. Do not deploy the February cutoff candidate as a complete NFC release: NFC and link/app implementation are not yet present. If NFC is not ready, use a separate immediate hardening release without activating the cutoff, or obtain operator approval to revise the date. No production deploy has been performed.
+## Contract
+POST /checkin-v2 accepts existing nonempty qr_data with no dedicated QR secret. NFC uses checkin_method:"nfc", nfc_uid (14 hex characters), nfc_counter (6 hex characters), nfc_token (64 lowercase hex characters), nfc_source ("ios_background", "ios_reader", "android_webnfc"), existing device_id/request_id/scanned_at/scanned_date_jst, and optional review_protocol:2. All sources are untrusted client assertions: no server-side proof of physical touch is provided by NTAG215. Do not submit a URL navigation as a scan. A registered tag must be enabled; only a SHA-256 hash of its static token is stored. A counter already used by a different device goes to manual review. Counter receipt and point grant share a D1 transaction. Counters can be forged and read increments can be skipped; no claim of cryptographic anti-cloning. A static key does not replace secure dynamic messaging.
+
+Admin GET /admin/nfc-tags lists metadata only. POST /admin/nfc-tags with action register or rotate issues a new key once and disables the tag. action update sets enabled (0/1) and optionally label. NFC_CHECKIN_ENABLED must be "1" to accept NFC. No customer login or token enrollment. Tag keys are not customer credentials.
+
+## Before production
+1. Confirm schemas, then apply migration-nfc-credentials.sql once. Existing four tables stay unchanged.
+2. Keep NFC_CHECKIN_ENABLED unset until NFC app integration and tag configuration pass real-device testing. Confirm exact link domain, AASA/Android links, tag authenticity, UID/counter mirror configuration and UID matching. Do not write/lock tags before these steps.
+3. Test iOS Core NFC/background payload, Android TWA Web NFC, offline queue migration and review_protocol:2. Update clients and admin together. Existing app labels a 403 pending review as needing confirmation, not as a point. New clients must implement 202 without blocking subsequent items.
+4. Verify active clients use /checkin-v2 (old /checkin returns 426). Confirm schedule feed is current. Unlisted/unavailable dates go to manual review, not automatic rejection. No GPS requirement.
+5. Do not deploy February cutoff as complete NFC release until the clients and hardware are ready. If not ready before cutoff, coordinate an explicit change with the operator or separate pre-cutoff QR hardening release. No automatic deployment is authorized.
+6. Configure production admin rate limiting separately. Verify App Store/Play update and preservation of current device IDs.
 
 ## Reproduce
 Node 22: node --experimental-sqlite --test cloudflare/tests/worker-nfc-review.test.mjs
+CI run: https://github.com/kimura-jane/kanatake-v2/actions/runs/49498036901 (10 tests pass, 0 fail).
 
 ## Known limitations
-Static QR values can be copied, and a caller-provided device ID does not prove device identity. A 48-hour window and one previous-day auto award per 48h limit per-device abuse but do not prove presence; review claims limited to one per device/day and seven per rolling seven days. Review records retained server-side; old client labels them as requiring confirmation. Admin auth still uses the existing bearer password; production rate limiting is a separate Cloudflare setting. NFC tag authenticity, cryptographic vs static proof, TWA/Universal Links, app UI, and real-device offline behavior require subsequent work. No app version or build change.
+Any QR is accepted through January (later only allowed device IDs). QR can be read outside the store; device IDs can be spoofed; 48h and schedule limits mitigate but do not eliminate abuse. Review claims limited to one per device/day and seven per rolling seven days. Tag UID, token and counter can be copied or fabricated; counter replay checks are not cryptographic authentication. Real-device tag behavior, TWA, iOS, links, client UI, production D1/runtime, management screen browser interaction and rate limiting remain unverified. No version/build change.
