@@ -172,3 +172,33 @@ workflows:
           bash cloudflare/tools/ios-nfc-staging/codemagic-build.sh adhoc
     artifacts:
       - .kanatake-nfc-artifacts/kanatake-nfc-staging.ipa
+
+  nfc-ios-internal-testflight:
+    name: NFC staging - TestFlight Internal Only
+    max_build_duration: 35
+    instance_type: mac_mini_m2
+    when:
+      condition: env.CM_BRANCH == "dot/nfc-ios-testflight"
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      node: v24.0.0
+      xcode: 27.2
+      groups:
+        - kanatake_nfc_internal_testflight
+      ios_signing:
+        provisioning_profiles:
+          - profile: kanatake_nfc_testflight_appstore
+            environment_variable: NFC_TESTFLIGHT_PROFILE_PATH
+        certificates:
+          - distribution_cert
+    scripts:
+      - name: Verify and export the staging-only internal TestFlight package
+        script: bash cloudflare/tools/ios-nfc-staging/codemagic-testflight.sh
+    artifacts:
+      - .kanatake-nfc-internal-artifacts/kanatake-nfc-internal-testflight.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false

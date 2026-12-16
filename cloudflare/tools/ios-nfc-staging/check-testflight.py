@@ -1,0 +1,145 @@
+"""Fail-closed gates for the owner-approved staging-only TestFlight lane."""
+from datetime import datetime, timezone
+from pathlib import Path
+import json
+import os
+import plistlib
+import re
+import sys
+
+BUNDLE = 'com.kanatake.app'
+STAGE = 'https://kanatake-nfc-staging.la-kofu.workers.dev'
+TAG = 'com.apple.developer.nfc.readersession.formats'
+APP_ID = '6760612778'
+PREFS = 'KanatakeNfcInternalTestFlightV1'
+SCHEME = 'kanatake-nfc-internal'
+NAME = 'かなたけNFC検証'
+
+
+class Rejected(ValueError):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise Rejected(message)
+
+
+def plist(path):
+    with Path(path).open('rb') as source:
+        return plistlib.load(source)
+
+
+def verify_profile(profile):
+    platforms = profile.get('Platform')
+    require(isinstance(platforms, list) and 'iOS' in platforms, 'The uploaded profile must support iOS.')
+    require('ProvisionedDevices' not in profile and not profile.get('ProvisionsAllDevices'),
+            'An App Store distribution profile is required; an Ad Hoc, development, or enterprise profile is not accepted.')
+    exp = profile.get('ExpirationDate')
+    require(isinstance(exp, datetime) and exp.replace(tzinfo=exp.tzinfo or timezone.utc) > datetime.now(timezone.utc),
+            'The App Store profile is expired or incomplete.')
+    ent = profile.get('Entitlements') or {}
+    require(ent.get('beta-reports-active') is True and ent.get('get-task-allow') is not True,
+            'Expected a non-debug App Store distribution profile.')
+    teams = profile.get('TeamIdentifier') or []
+    prefix = profile.get('ApplicationIdentifierPrefix') or []
+    require(len(teams) == len(prefix) == 1 and ent.get('application-identifier') == prefix[0] + '.' + BUNDLE and
+            ent.get('com.apple.developer.team-identifier') == teams[0] and bool(profile.get('Name')) and bool(profile.get('UUID')),
+            'App Store profile does not match the existing Kanatake App ID.')
+    require('TAG' in (ent.get(TAG) or []),
+            'The App Store profile does not grant NFC Tag Reading. Nothing was exported or uploaded.')
+    return ent
+
+
+def verify_export(options, profile):
+    verify_profile(profile)
+    require(options.get('testFlightInternalTestingOnly') is True,
+            'Apple TestFlight Internal Only export is required.')
+    require(options.get('method') in ('app-store', 'app-store-connect') and options.get('destination', 'export') == 'export',
+            'A local App Store-format IPA export is required.')
+    require(options.get('teamID') == profile['TeamIdentifier'][0],
+            'Export and profile team mismatch.')
+    mapping = options.get('provisioningProfiles') or {}
+    require(set(mapping) == {BUNDLE} and mapping.get(BUNDLE) in (profile['Name'], profile['UUID']),
+            'Export must use only the confirmed Kanatake App Store profile.')
+
+
+def verify_assets(app):
+    cfg = json.loads((app / 'capacitor.config.json').read_text(encoding='utf-8'))
+    require(cfg.get('appId') == BUNDLE and cfg.get('appName') == NAME and
+            cfg.get('packageClassList') == ['PreferencesPlugin'] and cfg.get('loggingBehavior') == 'none' and
+            cfg.get('server') == {'hostname': 'localhost', 'iosScheme': SCHEME} and
+            cfg.get('cordova') == {'accessOrigins':[STAGE]},
+            'Unsafe app identity, bridge or local WebView settings.')
+    pub = app / 'public'
+    names = ['checkin-offline.js', 'cordova.js', 'cordova_plugins.js', 'index.html', 'stage.js', 'visit-nfc.js']
+    require(sorted(p.name for p in pub.iterdir()) == names, 'Only NFC staging assets may be bundled.')
+    for name in names:
+        text = (pub / name).read_text(encoding='utf-8')
+        if name.startswith('cordova'):
+            require(not text.strip(), 'Unexpected Cordova plugin code.')
+        else:
+            require(STAGE in text and not re.search(r'kanatake-api\.|kanatae-push\.|PushNotifications|kanatake_pending_checkins_v1|kanatake_visit_policy_v1|kanatake_device_id', text),
+                    'Production host, notification or storage code found in bundled assets.')
+    index = (pub / 'index.html').read_text(encoding='utf-8')
+    require("default-src 'none'; script-src 'self'; connect-src "+STAGE in index,
+            'The NFC page lacks the staging-only Content Security Policy.')
+    js = (pub / 'stage.js').read_text(encoding='utf-8')
+    require(PREFS in js and js.index('await prefs.configure') < js.index('prefs?.get') and
+            not re.search(r'\.(?:clear|remove|migrate|removeOld)\(',js),
+            'The app does not isolate Preferences before touching local storage.')
+    privacy = plist(app / 'PrivacyInfo.xcprivacy')
+    require(privacy.get('NSPrivacyTracking') is False and privacy.get('NSPrivacyAccessedAPITypes') ==
+            [{'NSPrivacyAccessedAPIType':'NSPrivacyAccessedAPICategoryUserDefaults','NSPrivacyAccessedAPITypeReasons':['CA92.1']}],
+            'Expected the bundled Preferences privacy manifest.')
+
+
+def verify_project(root):
+    ios = Path(root) / 'ios/App'
+    app = ios / 'App'
+    pbx = (ios / 'App.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
+    require(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;\s]+)\s*;', pbx) == [BUNDLE, BUNDLE],
+            'Unexpected native project bundle.')
+    require(plist(app / 'App.entitlements') == {TAG: ['TAG']}, 'Only NFC Tag Reading may be requested.')
+    for file in ('AppDelegate.swift','SceneDelegate.swift'):
+        text = (app / file).read_text(encoding='utf-8')
+        require('registerForRemoteNotifications(' not in text and 'applicationIconBadgeNumber' not in text,
+                'No app badge or push registration is permitted in this build.')
+    verify_assets(app)
+
+
+def verify_signed(app, ent, embedded, expected, version, build):
+    app = Path(app)
+    trusted = verify_profile(expected)
+    verify_profile(embedded)
+    require(embedded['UUID'] == expected['UUID'], 'A different profile was embedded.')
+    require(ent.get(TAG) == ['TAG'] and ent.get('get-task-allow') is not True and
+            not any(k in ent for k in ('aps-environment','com.apple.developer.associated-domains','com.apple.security.application-groups','com.apple.developer.icloud-container-identifiers')) and
+            all(ent.get(k) == trusted.get(k) for k in ('application-identifier','com.apple.developer.team-identifier')),
+            'The signed binary has unexpected rights or cannot perform NFC.')
+    info = plist(app / 'Info.plist')
+    require(info.get('CFBundleIdentifier') == BUNDLE and info.get('CFBundleDisplayName') == NAME and
+            info.get('CFBundleVersion') == build and info.get('CFBundleShortVersionString') == version,
+            'The signed binary does not match the internal build target.')
+    verify_assets(app)
+
+
+if __name__ == '__main__':
+    try:
+        action, *args = sys.argv[1:]
+        if action == 'profile':
+            verify_profile(plist(*args))
+        elif action == 'project':
+            verify_project(*args)
+        elif action == 'export':
+            verify_export(*(plist(p) for p in args))
+        elif action == 'signed' and len(args)==6:
+            app, ent, embedded, expected, version, build = args
+            verify_signed(app,plist(ent),plist(embedded),plist(expected),version,build)
+        else:
+            raise Rejected('Unknown internal TestFlight verification step.')
+        print('TestFlight staging gate passed: ' + action)
+    except Rejected as e:
+        sys.exit(str(e))
+    except Exception:
+        sys.exit('Missing or invalid signing metadata; no artifact published.')

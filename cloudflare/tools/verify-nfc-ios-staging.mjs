@@ -14,13 +14,15 @@ const api = 'https://kanatake-nfc-staging.la-kofu.workers.dev';
 const www = 'https://kanatake-ui.invalid';
 const dir = resolve(process.argv[2]);
 const app = join(dir, 'ios/App/App');
+const testflight = process.argv[3] === '--testflight';
 const read = path => readFileSync(path,'utf8');
 const cap = JSON.parse(read(join(app,'capacitor.config.json')));
-assert.match(cap.appId, /^com\.kanatake\.app\.nfcstaging(?:\.[a-z0-9-]+)*$/);
+if (testflight) assert.equal(cap.appId,'com.kanatake.app');
+else assert.match(cap.appId, /^com\.kanatake\.app\.nfcstaging(?:\.[a-z0-9-]+)*$/);
 assert.deepEqual(cap.packageClassList,['PreferencesPlugin']);
 assert.equal(cap.loggingBehavior,'none');
 assert.deepEqual(cap.cordova.accessOrigins,[api]);
-assert.equal(cap.server,undefined);
+assert.deepEqual(cap.server,testflight?{iosScheme:'kanatake-nfc-internal',hostname:'localhost'}:undefined);
 const pbx = read(join(dir,'ios/App/App.xcodeproj/project.pbxproj'));
 assert.equal(pbx.split('PRODUCT_BUNDLE_IDENTIFIER = ' + cap.appId + ';').length,3);
 assert.equal(pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = /g)?.length,2);
@@ -81,7 +83,13 @@ try {
     const response = await worker.fetch(new Request(r.url(),{method:r.method(),headers:r.headers(),body:r.postData()??undefined}),env);
     return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
   });
-  await page.addInitScript(({uid,key})=>{
+  await page.addInitScript(({uid,key,testflight})=>{
+    const defaultGroup='CapacitorStorage';
+    let group=defaultGroup;
+    const qualified = key => 'pref:'+group+':'+key;
+    localStorage.setItem('pref:'+defaultGroup+':kanatake_device_id','production-preference');
+    localStorage.setItem('pref:'+defaultGroup+':kanatake_stage_device_v1','invalid-invalid-legacy');
+    window.testflightPrefAccess = [];
     let listener;
     const read = async () => {
       const counter = Number(localStorage.getItem('mockCounter')) + 1;
@@ -93,12 +101,13 @@ try {
       KanatakeNfc:{capabilities:async()=>({available:true,background:false}),
         addListener:async (event,callback)=>{if(event==='tagRead') listener=callback;},
         takePending:async()=>({events:[]}),scan:read},
-      Preferences:{get:async({key})=>({value:localStorage.getItem('pref:'+key)}),
-                   set:async({key,value})=>localStorage.setItem('pref:'+key,value)}
+      Preferences:{configure:async({group:name})=>{group=name;},
+        get:async({key})=>{if(testflight)window.testflightPrefAccess.push(group);return {value: testflight?localStorage.getItem(qualified(key)):localStorage.getItem('pref:'+key)};},
+        set:async({key,value})=>{if(testflight)window.testflightPrefAccess.push(group);localStorage.setItem(testflight?qualified(key):'pref:'+key,value);}}
     }};
     localStorage.setItem('kanatake_device_id','ignored-production-sentinel');
     localStorage.setItem('kanatake_pending_checkins_v1','untouched');
-  },{uid,key});
+  },{uid,key,testflight});
   const status = text => page.locator('#status').getByText(text,{exact:true}).waitFor();
   const scans = () => sent.filter(p=>p==='/checkin-v2').length;
   await page.goto(www+'/index.html');
@@ -127,6 +136,13 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem('kanatake_pending_checkins_v1')),'untouched');
   assert.equal(await page.evaluate(()=>localStorage.getItem('kanatake_stage_pending_v1').includes('nfc_token')),false);
   assert.equal((await page.locator('body').innerText()).includes(key),false);
+  if(testflight) {
+    const groups=await page.evaluate(()=>window.testflightPrefAccess);
+    assert.ok(groups.length>0);
+    assert.deepEqual([...new Set(groups)],['KanatakeNfcInternalTestFlightV1']);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('pref:CapacitorStorage:kanatake_device_id')),'production-preference');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('pref:CapacitorStorage:kanatake_stage_device_v1')),'invalid-invalid-legacy');
+  }
   assert.deepEqual(unknown,[]);
   assert.deepEqual(errors,[]);
   console.log('PASS: generated iOS web assets, stage-only routes, offline/reload/retry, one point, daily duplicate rejected, zero external requests.');

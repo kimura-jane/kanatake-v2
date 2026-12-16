@@ -42,3 +42,12 @@ node cloudflare/tools/verify-nfc-ios-staging.mjs "$OUT"
 - 検証アプリのインストール・起動確認ができてから、停止中の検証タグの鍵を**再発行**します。画面やスクリーンショットに映った古い鍵は使わず、新しい鍵の全文もスクリーンショット・チャット・ログへ残しません。NDEFはURLレコード1件。鍵とUID/カウンターのMirrorが重ならないよう、既存のサンプルURL用Mirror位置は使い回さず、書込み後に実際のRead結果で照合し、それから検証タグを有効にします。ロックは不要です。
 - 基本の動作は「2回目のポイントが増えない」ことまで確認します。オンライン1回目とオフライン再送は、同じiPhoneでは別のJST日付に分けます。初回オンライン接続でNFC可を確認し、日付変更をせず、Wi-Fiとモバイル通信を切って読取り→アプリを開き直す→再接続して1pt→同日再読取りで残高変化なし。停止後は未登録・停止中の検証タグで付与されないことを確認します。実店舗の端末・ポイントは使いません。
 - Androidは、検証HTTPSのChromeを先に試し、次に別パッケージのTWAで検証します。本番配布、NFCのバックグラウンド起動やアプリ未導入時の案内は別の承認・検証対象です。作業を止める場合は検証タグを停止、鍵が表示された場合は再発行して無効化し、検証アプリのみ削除できます。本番QR・本番D1は戻す操作も不要です。
+
+## 既存アプリ枠の内部TestFlight（予備iPhoneのみ）
+
+この方法はAd Hocを使わず、端末UDIDも使いません。App Store Connectの既存枠を使うため、同じ端末のApp Store版はTestFlight版に置き換わります。普段使うiPhoneや、来店記録・未送信データが残っているiPhoneには入れないでください。表示名は「かなたけNFC検証」。WebViewのスキーム、Preferencesグループ、端末IDを分離し、専用Workerにしか通信せず、本番の通知・クーポン・ポイント・QRコード受付を含みません。
+
+- 本番 `ios-workflow` には触れず、`dot/nfc-ios-testflight` → **NFC staging - TestFlight Internal Only** のみ使用。自動起動する設定はありません。
+- 署名は `com.kanatake.app` の有効なApp Store配布プロファイルで、NFC Tag Reading (`TAG`) を含むものをCode Signing Identities参照 `kanatake_nfc_testflight_appstore` で指定。既存プロファイルにNFCがなければ、既存リリースへの影響を確認・承認するまではApp ID設定を変えないでください。Ad Hoc用プロファイルは使えません。Apple Distribution証明書は既存の `distribution_cert` です。
+- 検証専用変数グループ `kanatake_nfc_internal_testflight` の `NFC_TESTFLIGHT_VERSION` を現在公開中より新しい検証対象バージョン（例 `1.4.2`、実際のApp Store Connectを確認）、`NFC_TESTFLIGHT_APPROVED` を承認時のみ `true` に設定。App Store Connectの既存内部グループで自動配信がOFF、またはアクセスが本人のみに限定と確認した場合のみ `NFC_TESTFLIGHT_AUTO_GROUPS_CHECKED=true` を設定します。グループ設定はこのworkflowでは変更しません。入力が揃って本人が専用workflowを手動起動したときだけ、既存枠へAppleの `TestFlight Internal Only` 形式をアップロードします。通常版への提出・審査・配布やグループへの自動追加はしません。
+- App Store Connectで「Internal」を確認し、自動配布をOFFにした本人だけの内部グループへそのビルドを追加します。公開リンクや外部グループには追加しないでください。端末に入ってからテストタグの鍵を再発行し、検証用に実機確認します。
