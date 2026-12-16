@@ -170,7 +170,7 @@ workflows:
           - profile: kanatake_nfc_stage_one_iphone
             environment_variable: NFC_ADHOC_PROFILE_PATH
         certificates:
-          - kanatake_nfc_stage_apple_distribution
+          - distribution_cert
     scripts:
       - name: Confirm one device and verify the private IPA
         script: |

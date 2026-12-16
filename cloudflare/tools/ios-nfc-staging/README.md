@@ -32,7 +32,7 @@ node cloudflare/tools/verify-nfc-ios-staging.mjs "$OUT"
 ## CodemagicでiPhone 1台だけ試す
 
 1. 署名不要のコンパイルが先。Codemagicの「Start new build」でブランチ `dot/nfc-ios-reader` と **NFC iPhone staging - compile only (unsigned)** を明示して手動起動します。この設定だけでは起動しません。Mac実行枠・料金を確認してから起動してください。成果物はコンパイルログだけです。通常版のワークフローを選ばないでください。
-2. コンパイルが成功したら、Apple Developerに検証用の明示的なアプリID `com.kanatake.app.nfcstaging` を登録し、NFC Tag Readingを有効にします。通常版のApp IDは変更しません。試すiPhoneを1台だけ含むAd HocプロビジョニングプロファイルとApple Distribution証明書を用意し、CodemagicのCode Signing Identitiesに、それぞれ `kanatake_nfc_stage_one_iphone` / `kanatake_nfc_stage_apple_distribution` の参照名で登録します。Codemagicの変数グループ `kanatake_nfc_staging_signing` には `NFC_TEST_IPHONE_UDID` をSecretとして登録。端末ID、証明書、パスワードや秘密鍵をチャット・GitHubに送らないでください。
+2. コンパイルが成功したら、Apple Developerに検証用の明示的なアプリID `com.kanatake.app.nfcstaging` を登録し、NFC Tag Readingを有効にします。通常版のApp IDは変更しません。試すiPhoneを1台だけ含むAd Hocプロビジョニングプロファイルを、CodemagicのCode Signing Identitiesに参照名 `kanatake_nfc_stage_one_iphone` で登録します。証明書はこのプロファイルの作成時に選んだ、登録済みの同じApple Distribution証明書を参照名 `distribution_cert` で使い、新規発行・再アップロードは不要です。プロファイル一覧のCertificate欄に緑のチェックが付くことを確認してください。Codemagicの変数グループ `kanatake_nfc_staging_signing` には `NFC_TEST_IPHONE_UDID` をSecretとして登録。端末ID、証明書、パスワードや秘密鍵をチャット・GitHubに送らないでください。
 3. 同じブランチで **NFC iPhone staging - private 1-device Ad Hoc IPA** を手動選択し、対象を確認したら入力の確認欄をONにします。別Bundle ID・正しい端末1台・有効期限・NFC権限を検査してから、署名と書き出しを行います。CodemagicのArtifactsから本人だけがインストールします。公開ダッシュボードへの掲載、App Store Connect/TestFlightへのアップロードは行いません。
 
 [AppleのAd Hoc手順](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile) / [CodemagicでのiPhone登録](https://docs.codemagic.io/yaml-testing/ios-provisioning/) / [署名設定](https://docs.codemagic.io/yaml-code-signing/signing-ios/)
