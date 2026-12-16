@@ -153,11 +153,6 @@ workflows:
     name: NFC iPhone staging - private 1-device Ad Hoc IPA
     max_build_duration: 35
     instance_type: mac_mini_m2
-    inputs:
-      confirm_one_test_device:
-        description: I confirm the dedicated NFC Ad Hoc profile and one registered test iPhone
-        type: boolean
-        default: false
     when:
       condition: env.CM_BRANCH == "dot/nfc-ios-reader"
     environment:
@@ -174,6 +169,6 @@ workflows:
     scripts:
       - name: Confirm one device and verify the private IPA
         script: |
-          NFC_ADHOC_APPROVED="${{ inputs.confirm_one_test_device }}" bash cloudflare/tools/ios-nfc-staging/codemagic-build.sh adhoc
+          bash cloudflare/tools/ios-nfc-staging/codemagic-build.sh adhoc
     artifacts:
       - .kanatake-nfc-artifacts/kanatake-nfc-staging.ipa
