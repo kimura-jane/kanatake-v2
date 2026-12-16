@@ -135,3 +135,45 @@ workflows:
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: false
+
+  nfc-ios-unsigned:
+    name: NFC iPhone staging - compile only (unsigned)
+    max_build_duration: 25
+    instance_type: mac_mini_m2
+    environment:
+      node: v24.0.0
+      xcode: 27.2
+    scripts:
+      - name: Compile the isolated staging project without signing
+        script: bash cloudflare/tools/ios-nfc-staging/codemagic-build.sh unsigned
+    artifacts:
+      - .kanatake-nfc-artifacts/unsigned-build.log
+
+  nfc-ios-adhoc:
+    name: NFC iPhone staging - private 1-device Ad Hoc IPA
+    max_build_duration: 35
+    instance_type: mac_mini_m2
+    inputs:
+      confirm_one_test_device:
+        description: I confirm the dedicated NFC Ad Hoc profile and one registered test iPhone
+        type: boolean
+        default: false
+    when:
+      condition: env.CM_BRANCH == "dot/nfc-ios-reader"
+    environment:
+      node: v24.0.0
+      xcode: 27.2
+      groups:
+        - kanatake_nfc_staging_signing
+      ios_signing:
+        provisioning_profiles:
+          - profile: kanatake_nfc_stage_one_iphone
+            environment_variable: NFC_ADHOC_PROFILE_PATH
+        certificates:
+          - kanatake_nfc_stage_apple_distribution
+    scripts:
+      - name: Confirm one device and verify the private IPA
+        script: |
+          NFC_ADHOC_APPROVED="${{ inputs.confirm_one_test_device }}" bash cloudflare/tools/ios-nfc-staging/codemagic-build.sh adhoc
+    artifacts:
+      - .kanatake-nfc-artifacts/kanatake-nfc-staging.ipa
