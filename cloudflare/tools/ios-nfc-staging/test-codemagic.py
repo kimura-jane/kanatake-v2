@@ -35,6 +35,31 @@ class Safeguards(unittest.TestCase):
         checks.verify_profile(self.profile, TEST_DEVICE)
         checks.verify_export(self.exp, self.profile)
 
+    def test_accept_apple_multi_platform_profile_with_ios(self):
+        for platforms in (['iOS', 'xrOS', 'visionOS'], ['watchOS', 'iOS', 'tvOS', 'iPadOS']):
+            with self.subTest(platforms=platforms):
+                profile = {**self.profile, 'Platform': platforms}
+                checks.verify_profile(profile, TEST_DEVICE)
+                checks.verify_export(self.exp, profile)
+
+    def test_reject_incompatible_platform_and_redact_unknown_metadata(self):
+        marker = 'never-include-this-in-a-build-log'
+        for platforms in (None, 'iOS', {'iOS': True}, [], ['iPadOS'], ['xrOS', 'visionOS'],
+                          ['macOS'], ['iOS', None], ['iOS', marker]):
+            with self.subTest(platforms=platforms):
+                with self.assertRaisesRegex(checks.VerificationError, 'Expected an iOS Ad Hoc profile') as e:
+                    checks.verify_profile({**self.profile, 'Platform': platforms}, TEST_DEVICE)
+                self.assertNotIn(marker, str(e.exception))
+
+    def test_ios_compatibility_does_not_waive_signing_checks(self):
+        profile = {**self.profile, 'Platform': ['iOS', 'xrOS']}
+        with self.assertRaises(checks.VerificationError):
+            checks.verify_profile(profile, '00000000-0000000000000002')
+        with self.assertRaises(checks.VerificationError):
+            checks.verify_profile({**profile, 'Entitlements': {**profile['Entitlements'], checks.TAG: []}}, TEST_DEVICE)
+        with self.assertRaises(checks.VerificationError):
+            checks.verify_export({**self.exp, 'method': 'app-store-connect'}, profile)
+
     def test_reject_profile_with_wrong_or_additional_device(self):
         for devices in ([], ['00000000-0000000000000002'], [TEST_DEVICE, TEST_DEVICE]):
             with self.subTest(devices=devices), self.assertRaises(checks.VerificationError):

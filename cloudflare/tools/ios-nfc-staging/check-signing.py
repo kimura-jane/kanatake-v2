@@ -34,7 +34,17 @@ def uid(value):
 
 
 def verify_profile(p, device):
-    require(p.get('Platform') == ['iOS'], 'Expected an iOS Ad Hoc profile.')
+    platforms = p.get('Platform')
+    # Apple profiles may cover iOS and additional platforms (for example, xrOS).
+    # Require literal iOS; another platform, including iPadOS alone, is not enough.
+    known = frozenset(('iOS', 'iPadOS', 'tvOS', 'watchOS', 'xrOS', 'visionOS', 'macOS', 'OSX'))
+    entries = platforms if isinstance(platforms, list) else []
+    recognized = sorted({entry for entry in entries if isinstance(entry, str) and entry in known})
+    valid = 'iOS' in recognized and all(isinstance(entry, str) and entry in known for entry in entries)
+    if not valid:
+        profile_shape = 'missing' if platforms is None else 'array' if isinstance(platforms, list) else 'non-array'
+        reported = ','.join(recognized) or 'none'
+        raise VerificationError(f'Expected an iOS Ad Hoc profile (Platform: {profile_shape}; recognized: {reported}).')
     require(bool(p.get('UUID')) and bool(p.get('Name')), 'Missing profile metadata.')
     require(p.get('ProvisionsAllDevices') is not True, 'All-device profiles are not allowed.')
     devices = p.get('ProvisionedDevices')
