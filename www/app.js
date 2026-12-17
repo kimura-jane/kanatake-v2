@@ -1024,6 +1024,7 @@ function initMap() {
   status.hidden = true;
   status.setAttribute("role", "status");
   card.setAttribute("aria-live", "polite");
+  card.hidden = true;
   mapEl.after(status, card);
   const groups = new Map();
   const rows = [];
@@ -1057,6 +1058,7 @@ function initMap() {
       }
     }
     rows.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    card.hidden = false;
     card.replaceChildren();
     const info = make("div", "kanatake-spot-info");
     const when = [s.date, s.time].filter(Boolean).join("　");
@@ -1077,7 +1079,9 @@ function initMap() {
   spots.forEach((s, i) => {
     const li = make("li"), b = make("button", "kanatake-spot-list-btn");
     b.type = "button";
-    b.append(make("span", "kanatake-spot-list-date", s.date || ""), make("span", "", s.name));
+    b.append(make("span", "spot-name", s.name));
+    if (s.date) b.append(make("span", "badge", s.date));
+    b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", () => show(i, true));
     rows.push(b);
     li.append(b);
@@ -1092,7 +1096,17 @@ function initMap() {
   if (window.L) {
     const kanto = [[34.92, 138.55], [37.18, 141.10]];
     mapInstance = L.map(mapEl, { minZoom: 5, scrollWheelZoom: false, zoomSnap: .5 });
-    mapInstance.fitBounds(kanto, { padding: [8, 8], maxZoom: 8 });
+    const startArea = [[35.735, 139.72], [35.915, 139.94]];
+    mapInstance.fitBounds(startArea, { padding: [18, 18], maxZoom: 11 });
+    const overview = L.control({ position: "topright" });
+    overview.onAdd = () => {
+      const button = make("button", "kanatake-map-overview", "関東全体");
+      button.type = "button";
+      L.DomEvent.disableClickPropagation(button);
+      button.addEventListener("click", () => mapInstance.fitBounds(kanto, { padding: [8, 8], maxZoom: 8 }));
+      return button;
+    };
+    overview.addTo(mapInstance);
     let tilesOk = false;
     L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
       minZoom: 5, maxNativeZoom: 18, maxZoom: 18, className: "kanatake-basemap",
@@ -1118,9 +1132,10 @@ function initMap() {
     status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
     status.hidden = false;
   }
-  const first = spots.findIndex(s => coord(s));
-  if (spots.length) show(first < 0 ? 0 : first);
-  else card.textContent = "公開中の出店予定はありません。";
+  if (!spots.length) {
+    card.textContent = "公開中の出店予定はありません。";
+    card.hidden = false;
+  }
 }
 
 // ===== 今日の出店場所を探す =====
