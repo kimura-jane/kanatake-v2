@@ -154,7 +154,6 @@ const pages = document.querySelectorAll(".page");
 let currentPage = "home";
 let mapInitialized = false;
 let mapInstance = null;
-let markersArray = [];
 
 navBtns.forEach(btn => {
   btn.addEventListener("click", () => { switchPage(btn.dataset.page); });
@@ -1002,46 +1001,126 @@ document.getElementById("nextMonth").addEventListener("click", () => {
 
 // ===== マップ =====
 function initMap() {
-  if (!window.L) return;
   const mapEl = document.getElementById("map");
-  if (!mapEl) return;
-
-  mapInstance = L.map("map").setView([35.82, 139.80], 11);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-    attribution: "© OSM © CARTO"
-  }).addTo(mapInstance);
-
-  const icon = L.icon({
-    iconUrl: `${ASSETS_BASE}/icon.png`,
-    iconSize: [40, 40], iconAnchor: [20, 30], popupAnchor: [0, -26]
-  });
-
-  const spots = Array.isArray(window.spots) ? window.spots : [];
   const list = document.getElementById("spotList");
-  list.innerHTML = "";
-  markersArray = [];
+  if (!mapEl || !list || mapEl.dataset.spotReady) return;
+  mapEl.dataset.spotReady = "1";
 
-  spots.forEach((s, i) => {
-    if (s.lat && s.lng) {
-      const m = L.marker([s.lat, s.lng], { icon }).addTo(mapInstance).bindPopup(
-        `<strong>${s.name}</strong><br>${s.date || ""}${s.time ? " ・ " + s.time : ""}<br>` +
-        `<a href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">Googleマップで開く</a>`
-      );
-      markersArray[i] = m;
-    }
-    const li = document.createElement("li");
-    li.innerHTML = `<span class="spot-name">${s.name}</span> <span class="badge">${s.date || ""}</span>`;
-    li.addEventListener("click", () => {
-      if (markersArray[i]) {
-        mapInstance.setView(markersArray[i].getLatLng(), 14, { animate: true });
-        markersArray[i].openPopup();
-      }
+  const make = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const coord = s => {
+    if (!s || s.lat === "" || s.lng === "" || s.lat == null || s.lng == null) return null;
+    const lat = Number(s.lat), lng = Number(s.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90
+      && Math.abs(lng) <= 180 && (lat || lng) ? [lat, lng] : null;
+  };
+  const spots = (Array.isArray(window.spots) ? window.spots : []).filter(s => s && s.name);
+  const card = make("div", "kanatake-spot-detail");
+  const status = make("p", "kanatake-map-status");
+  status.hidden = true;
+  status.setAttribute("role", "status");
+  card.setAttribute("aria-live", "polite");
+  mapEl.after(status, card);
+  const groups = new Map();
+  const rows = [];
+  let selected = -1;
+  const iconUrl = ASSETS_BASE ? ASSETS_BASE + "/icon.png" : "icon.png";
+
+  const markerIcon = active => {
+    const size = active ? 48 : 36;
+    const picture = make("img");
+    picture.src = iconUrl;
+    picture.alt = "";
+    picture.draggable = false;
+    const icon = L.divIcon({
+      className: "kanatake-map-pin" + (active ? " is-selected" : ""),
+      html: picture, iconSize: [size, size], iconAnchor: [size / 2, size / 2],
     });
-    list.appendChild(li);
+    return icon;
+  };
+
+  function show(i, focusMap = false) {
+    const s = spots[i];
+    if (!s) return;
+    selected = i;
+    const pt = coord(s);
+    const activeGroup = pt ? groups.get(pt.join(",")) : null;
+    for (const group of groups.values()) {
+      const active = group === activeGroup;
+      if (group.marker && group.active !== active) {
+        group.active = active;
+        group.marker.setIcon(markerIcon(active)).setZIndexOffset(active ? 1000 : 0);
+      }
+    }
+    rows.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    card.replaceChildren();
+    const info = make("div", "kanatake-spot-info");
+    const when = [s.date, s.time].filter(Boolean).join("　");
+    if (when) info.append(make("p", "kanatake-spot-when", when));
+    info.append(make("p", "kanatake-spot-name", s.name));
+    card.append(info);
+    if (pt) {
+      const link = make("a", "kanatake-spot-directions", "Googleマップで開く");
+      link.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(pt.join(","));
+      link.target = "_blank";
+      link.rel = "noopener";
+      card.append(link);
+    }
+    if (focusMap && pt && mapInstance) mapInstance.setView(pt, 13, { animate: false });
+  }
+
+  list.replaceChildren();
+  spots.forEach((s, i) => {
+    const li = make("li"), b = make("button", "kanatake-spot-list-btn");
+    b.type = "button";
+    b.append(make("span", "kanatake-spot-list-date", s.date || ""), make("span", "", s.name));
+    b.addEventListener("click", () => show(i, true));
+    rows.push(b);
+    li.append(b);
+    list.append(li);
+    const pt = coord(s);
+    if (!pt) return;
+    const key = pt.join(",");
+    if (!groups.has(key)) groups.set(key, { pt, ids: [], active: false, marker: null });
+    groups.get(key).ids.push(i);
   });
 
-  const existing = markersArray.filter(Boolean);
-  if (existing.length) mapInstance.fitBounds(L.featureGroup(existing).getBounds().pad(0.15));
+  if (window.L) {
+    const kanto = [[34.92, 138.55], [37.18, 141.10]];
+    mapInstance = L.map(mapEl, { minZoom: 5, scrollWheelZoom: false, zoomSnap: .5 });
+    mapInstance.fitBounds(kanto, { padding: [8, 8], maxZoom: 8 });
+    let tilesOk = false;
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
+      minZoom: 5, maxNativeZoom: 18, maxZoom: 18, className: "kanatake-basemap",
+      attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">出典：地理院タイル</a>'
+    }).on("tileload", () => { tilesOk = true; status.hidden = true; })
+      .on("tileerror", () => {
+        if (!tilesOk) {
+          status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
+          status.hidden = false;
+        }
+      }).addTo(mapInstance);
+    for (const group of groups.values()) {
+      group.marker = L.marker(group.pt, {
+        icon: markerIcon(false),
+        alt: spots[group.ids[0]].name,
+        title: spots[group.ids[0]].name,
+        keyboard: true,
+        autoPanOnFocus: false,
+      }).addTo(mapInstance).on("click", () => show(group.ids.includes(selected) ? selected : group.ids[0]));
+    }
+  } else {
+    mapEl.hidden = true;
+    status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
+    status.hidden = false;
+  }
+  const first = spots.findIndex(s => coord(s));
+  if (spots.length) show(first < 0 ? 0 : first);
+  else card.textContent = "公開中の出店予定はありません。";
 }
 
 // ===== 今日の出店場所を探す =====
