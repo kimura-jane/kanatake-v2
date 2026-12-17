@@ -8,7 +8,7 @@ fail() { printf '%s\n' "$1" >&2; exit 1; }
 
 [[ "$#" == 0 ]] || fail 'No command-line arguments allowed.'
 [[ "${CM_REPO_SLUG:-}" == 'kimura-jane/kanatake-v2' &&
-   "${CM_BRANCH:-}" == 'dot/nfc-ios-release-candidate' &&
+   "${CM_BRANCH:-}" == 'dot/nfc-kanto-spot-map' &&
    "${CM_TRIGGER_SOURCE:-}" == api &&
    "${CM_PULL_REQUEST:-false}" == false && -z "${CM_TAG:-}" ]] ||
   fail 'Start the explicitly approved production candidate manually on the reviewed branch.'
