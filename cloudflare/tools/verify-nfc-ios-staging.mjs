@@ -14,10 +14,11 @@ const api = 'https://kanatake-nfc-staging.la-kofu.workers.dev';
 const www = 'https://kanatake-ui.invalid';
 const dir = resolve(process.argv[2]);
 const app = join(dir, 'ios/App/App');
-const testflight = process.argv[3] === '--testflight';
+const dedicated = process.argv[3] === '--testflight-dedicated';
+const testflight = dedicated || process.argv[3] === '--testflight';
 const read = path => readFileSync(path,'utf8');
 const cap = JSON.parse(read(join(app,'capacitor.config.json')));
-if (testflight) assert.equal(cap.appId,'com.kanatake.app');
+if (testflight) assert.equal(cap.appId,dedicated?'com.kanatake.app.nfcstaging':'com.kanatake.app');
 else assert.match(cap.appId, /^com\.kanatake\.app\.nfcstaging(?:\.[a-z0-9-]+)*$/);
 assert.deepEqual(cap.packageClassList,['PreferencesPlugin']);
 assert.equal(cap.loggingBehavior,'none');
@@ -139,7 +140,7 @@ try {
   if(testflight) {
     const groups=await page.evaluate(()=>window.testflightPrefAccess);
     assert.ok(groups.length>0);
-    assert.deepEqual([...new Set(groups)],['KanatakeNfcInternalTestFlightV1']);
+    assert.deepEqual([...new Set(groups)],[dedicated?'KanatakeNfcStagingTestFlightV1':'KanatakeNfcInternalTestFlightV1']);
     assert.equal(await page.evaluate(()=>localStorage.getItem('pref:CapacitorStorage:kanatake_device_id')),'production-preference');
     assert.equal(await page.evaluate(()=>localStorage.getItem('pref:CapacitorStorage:kanatake_stage_device_v1')),'invalid-invalid-legacy');
   }

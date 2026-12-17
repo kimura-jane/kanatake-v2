@@ -2,7 +2,10 @@
 import importlib.util
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import plistlib
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
@@ -35,6 +38,38 @@ class Gates(unittest.TestCase):
                   {'Entitlements':{**self.ent,'beta-reports-active':False}}):
             with self.subTest(keys=list(p)), self.assertRaises(guard.Rejected):
                 guard.verify_profile({**self.profile,**p})
+
+    def test_dedicated_record_must_match_exact_identifier(self):
+        stage = {'id':'6831234567','type':'apps','attributes':{'bundleId':guard.DEDICATED['bundle']}}
+        self.assertEqual(guard.verify_staging_record([stage]), stage['id'])
+        for records in ([], [stage, stage], {**stage}, [{**stage,'id':'6760612778'}],
+                        [{**stage,'attributes':{'bundleId':'com.kanatake.app'}}],
+                        [{**stage,'attributes':{'bundleId':guard.DEDICATED['bundle']+'.suffix'}}]):
+            with self.subTest(records=records), self.assertRaises(guard.Rejected):
+                guard.verify_staging_record(records)
+
+    def test_dedicated_build_numbers_start_at_one_and_fail_closed(self):
+        def build(v):
+            return {'type':'builds','attributes':{'version':v}}
+        self.assertEqual(guard.next_staging_build([]),1)
+        self.assertEqual(guard.next_staging_build([build('3'),build('10'),build('1')]),11)
+        for records in ({}, [build('1.0.1')], [build(' 2')], [build(2)], [build(None)], [{'type':'apps'}]):
+            with self.subTest(records=records), self.assertRaises(guard.Rejected):
+                guard.next_staging_build(records)
+
+    def test_dedicated_signing_cannot_use_production_identity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'fake.plist'
+            script = Path(__file__).resolve().with_name('check-testflight.py')
+            def verify(bundle):
+                mock = {**self.profile,'Entitlements':{**self.ent,'application-identifier':'TESTTEAM01.'+bundle}}
+                mock['ExpirationDate'] = mock['ExpirationDate'].replace(tzinfo=None)
+                path.write_bytes(plistlib.dumps(mock))
+                return subprocess.run([sys.executable,script,'--dedicated','profile',path],
+                                      text=True,capture_output=True)
+            for bundle in ('com.kanatake.app','other.app','com.kanatake.app.nfcstaging.suffix'):
+                self.assertNotEqual(verify(bundle).returncode,0)
+            self.assertEqual(verify(guard.DEDICATED['bundle']).returncode,0)
 
     def test_no_standard_export_upload_destination_or_untrusted_profile(self):
         for opt in ({'testFlightInternalTestingOnly':False},{'testFlightInternalTestingOnly':'true'},

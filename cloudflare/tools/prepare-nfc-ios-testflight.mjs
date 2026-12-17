@@ -1,14 +1,17 @@
-// Generate a staging-only payload, then explicitly opt its native bundle into the existing app's internal testing lane.
+// Generate the isolated NFC payload for one of two explicit, internal-only distribution targets.
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-if (process.argv.length !== 3 || process.env.NFC_TESTFLIGHT_APPROVED !== 'true')
-  throw Error('The dedicated internal TestFlight opt-in is required.');
+const dedicated = process.argv.length === 4 && process.argv[3] === '--dedicated';
+const approval = dedicated ? 'NFC_STAGE_TESTFLIGHT_APPROVED' : 'NFC_TESTFLIGHT_APPROVED';
+if ((!dedicated && process.argv.length !== 3) || process.env[approval] !== 'true')
+  throw Error('The selected internal TestFlight opt-in is required.');
 const out = resolve(process.argv[2]);
-const bundle = 'com.kanatake.app';
 const scratchBundle = 'com.kanatake.app.nfcstaging';
+const bundle = dedicated ? scratchBundle : 'com.kanatake.app';
+const prefsGroup = dedicated ? 'KanatakeNfcStagingTestFlightV1' : 'KanatakeNfcInternalTestFlightV1';
 const stage = 'https://kanatake-nfc-staging.la-kofu.workers.dev';
 execFileSync(process.execPath, [fileURLToPath(new URL('./prepare-nfc-ios-staging.mjs', import.meta.url)),
   out, stage, scratchBundle], {stdio:'inherit'});
@@ -36,7 +39,7 @@ await change(app+'/SceneDelegate.swift',
 await change('www/stage.js','  const key = \'kanatake_stage_device_v1\';',[
   "  if (!window.Capacitor?.isNativePlatform?.() || typeof prefs?.configure !== 'function')",
   "    throw Error('Native staging storage is unavailable');",
-  "  await prefs.configure({group:'KanatakeNfcInternalTestFlightV1'});",
+  `  await prefs.configure({group:'${prefsGroup}'});`,
   "  const key = 'kanatake_stage_device_v1';"
 ].join('\n'));
 await change('www/index.html','<h1>かなたけ NFC検証</h1>','<h1>かなたけ NFC検証・内部TestFlight</h1>');

@@ -51,3 +51,15 @@ node cloudflare/tools/verify-nfc-ios-staging.mjs "$OUT"
 - 署名は `com.kanatake.app` の有効なApp Store配布プロファイルで、NFC Tag Reading (`TAG`) を含むものをCode Signing Identities参照 `kanatake_nfc_testflight_appstore` で指定。既存プロファイルにNFCがなければ、既存リリースへの影響を確認・承認するまではApp ID設定を変えないでください。Ad Hoc用プロファイルは使えません。Apple Distribution証明書は既存の `distribution_cert` です。
 - 検証専用変数グループ `kanatake_nfc_internal_testflight` の `NFC_TESTFLIGHT_VERSION` を現在公開中より新しい検証対象バージョン（例 `1.4.2`、実際のApp Store Connectを確認）、`NFC_TESTFLIGHT_APPROVED` を承認時のみ `true` に設定。App Store Connectの既存内部グループで自動配信がOFF、またはアクセスが本人のみに限定と確認した場合のみ `NFC_TESTFLIGHT_AUTO_GROUPS_CHECKED=true` を設定します。グループ設定はこのworkflowでは変更しません。入力が揃って本人が専用workflowを手動起動したときだけ、既存枠へAppleの `TestFlight Internal Only` 形式をアップロードします。通常版への提出・審査・配布やグループへの自動追加はしません。
 - App Store Connectで「Internal」を確認し、自動配布をOFFにした本人だけの内部グループへそのビルドを追加します。公開リンクや外部グループには追加しないでください。端末に入ってからテストタグの鍵を再発行し、検証用に実機確認します。
+
+## 別アプリ枠の内部TestFlight（本番版と並べて使う）
+
+今回はこの手順のみ。iPhoneのUDID登録・Ad Hoc・本番App IDの変更は不要です。検証アプリ「かなたけNFC検証」は通常版とは別のBundle ID、別のアプリ領域、別のPreferencesグループを使います。
+
+1. App Store Connectで新規iOSアプリを作成。名前の例「かなたけNFC検証」、プライマリ言語「日本語」、既存の検証Bundle ID `com.kanatake.app.nfcstaging`、SKU例 `kanatake-nfc-staging-ios`。本番のApp Store掲載情報には触れません。初回の専用バージョンは `1.0.0`、Appleのアプリ番号とビルド番号は専用Bundle IDから読み取ります。
+2. Apple Developer → Profilesの Distribution から **App Store Connect** を選び、検証用App IDと既存のApple Distribution証明書を選択します。NFC Tag Reading (`TAG`) が有効であることを確認し、CodemagicのCode Signing Identitiesに新しいプロファイルを `kanatake_nfc_staging_testflight_appstore` で登録。Ad Hocプロファイルを置き換えず、証明書は既存の `distribution_cert` を再使用します。秘密鍵・証明書の中身・APIキーをチャットに渡さないでください。
+3. 専用アプリのTestFlight内に自動配布する内部グループがないことを確認。グループを作るなら自動配布をOFFにして本人だけにします。そこでCodemagicの変数グループ `kanatake_nfc_staging_testflight` に `NFC_STAGE_TESTFLIGHT_AUTO_GROUPS_CHECKED=true` と、アップロードを実施すると決めたときだけ `NFC_STAGE_TESTFLIGHT_APPROVED=true`。既存のCodemagic連携に新規アプリへのアクセスがない場合は、連携権限を確認します。
+4. `dot/nfc-ios-staging-testflight` → **NFC pilot app - TestFlight Internal Only** を明示して手動起動。署名、ストア枠、検証専用Worker、Appleの内部限定エクスポート設定を確認してからアップロードします。通常版、外部テスト、公開リンク、公開審査には送りません。
+5. App Store Connectで Internal 表示を確認後、本人のみの内部グループへビルドを手動で追加。対象iPhoneに「かなたけNFC検証」が通常版とは別に入ることを確認し、その後に上記の「タグの現物確認と片付け」へ進みます。
+
+[アプリ枠の新規登録](https://developer.apple.com/jp/help/app-store-connect/create-an-app-record/add-a-new-app/) / [App Store Connectプロファイル](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/) / [内部テスターの追加](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
