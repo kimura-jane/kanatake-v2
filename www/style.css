@@ -1244,9 +1244,8 @@ html, body {
 /* 出店マップ：元の見出し・地図枠・番号付き一覧を維持 */
 #map.home-map { background: #eeeede; }
 #map .kanatake-basemap { filter: saturate(.72) sepia(.07); }
-#map .kanatake-map-pin { box-sizing: border-box; display: grid; place-items: center; border: 1px solid #788c56; border-radius: 50%; background: #fffdf5; }
-#map .kanatake-map-pin.is-selected { border: 3px solid #3c5629; }
-#map .kanatake-map-pin img { display: block; width: 86%; height: 86%; object-fit: contain; }
+#map .kanatake-map-pin { box-sizing: border-box; display: grid; place-items: center; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; }
+#map .kanatake-map-pin img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #map .kanatake-map-pin:focus-visible { outline: 3px solid #553c2c; outline-offset: 2px; }
 .kanatake-map-overview { min-height: 40px; padding: 0 10px; color: #513b2d; background: #fffdf5; border: 1px solid #d3c9ae; border-radius: 9px; font: inherit; font-size: .83rem; cursor: pointer; }
 .kanatake-map-status { margin: 8px 0; color: inherit; font-size: .86rem; }
@@ -1256,5 +1255,15 @@ html, body {
 .kanatake-spot-when { font-size: .84rem; }
 .kanatake-spot-name { font-size: .98rem; font-weight: 700; }
 .kanatake-spot-directions { display: inline-flex; min-height: 44px; align-items: center; color: inherit; font-size: .9rem; text-underline-offset: 3px; }
-.kanatake-spot-list-btn { min-height: 44px; display: inline; padding: 0 4px 0 0; text-align: left; color: inherit; font: inherit; border: 0; background: transparent; cursor: pointer; line-height: inherit; }
+#spotList li { margin-block: 0; }
+.kanatake-map-list-wrap.spot-list-wrap { max-height: none; overflow: visible; }
+.kanatake-spot-list-btn {
+  min-height: 40px; max-width: 100%; display: inline-flex; align-items: center;
+  gap: .35rem; vertical-align: middle; padding: 0; text-align: left;
+  color: inherit; font: inherit; border: 0; background: transparent; cursor: pointer;
+}
+.kanatake-spot-list-btn .spot-name {
+  min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kanatake-spot-list-btn .badge { flex-shrink: 0; }
 .kanatake-spot-list-btn[aria-pressed="true"] .spot-name { text-decoration: underline; text-underline-offset: .23em; }
