@@ -1240,3 +1240,38 @@ html, body {
 .notice-link:active {
   opacity: 0.6;
 }
+
+/* 出店マップ */
+#map.home-map { background: #eeeede; border-color: #d4dcc1; }
+#map .kanatake-basemap { filter: saturate(.58) sepia(.10) brightness(1.025); }
+#map .kanatake-map-pin {
+  display: grid; place-items: center; box-sizing: border-box;
+  border: 2px solid #718951; border-radius: 50%; background: #fffcf1;
+}
+#map .kanatake-map-pin.is-selected { border: 4px solid #3c5629; }
+#map .kanatake-map-pin img { display: block; width: 81%; height: 81%; object-fit: contain; }
+#map .kanatake-map-pin:focus-visible { outline: 3px solid #553c2c; outline-offset: 2px; }
+.kanatake-map-status { margin: 8px 0; color: #523c2e; font-size: .86rem; }
+.kanatake-spot-detail {
+  margin: 10px 0; padding: 13px; border: 1px solid #d4dcc1; border-radius: 14px;
+  background: #fffcf3; color: #503a2b;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between;
+}
+.kanatake-spot-info { min-width: 0; overflow-wrap: anywhere; }
+.kanatake-spot-when, .kanatake-spot-name { margin: 0; }
+.kanatake-spot-when { font-size: .84rem; font-weight: 700; color: #3c5629; }
+.kanatake-spot-name { font-size: 1.1rem; font-weight: 700; }
+.kanatake-spot-directions {
+  display: inline-flex; min-height: 44px; align-items: center; padding: 0 11px;
+  border-radius: 9px; background: #3c5629; color: #fff !important;
+  font-size: .84rem; font-weight: 700; text-decoration: none;
+}
+#spotList { list-style: none; padding: 0; }
+#spotList li { margin: 0; }
+.kanatake-spot-list-btn {
+  display: grid; grid-template-columns: minmax(3.7em,auto) 1fr; gap: 8px; align-items: center;
+  width: 100%; min-height: 44px; padding: 6px 4px; text-align: left; color: #503a2b;
+  font: inherit; font-size: .88rem; border: 0; border-bottom: 1px solid #d4dcc1; background: transparent;
+}
+.kanatake-spot-list-btn[aria-pressed="true"] { background: #eef2e4; }
+.kanatake-spot-list-date { color: #3c5629; white-space: nowrap; }
