@@ -77,15 +77,36 @@ class Gates(unittest.TestCase):
             ent = {**self.ent,'application-identifier':guard.PROFILE_PREFIX+'.'+guard.BUNDLE,
                    guard.DOMAIN_KEY:['*']}
             profile = {**self.profile, 'ApplicationIdentifierPrefix':[guard.PROFILE_PREFIX], 'Entitlements':ent}
-            guard.verify_profile(profile)
+            for domains in ('*', ['*'], [guard.DOMAIN]):
+                with self.subTest(domains=domains):
+                    guard.verify_profile({**profile,'Entitlements':{**ent,guard.DOMAIN_KEY:domains}})
             self.assertEqual(guard.expected_app_entitlements(),{guard.TAG:['TAG'],guard.DOMAIN_KEY:[guard.DOMAIN]})
-            for rights in ({guard.DOMAIN_KEY:[]},{guard.DOMAIN_KEY:['applinks:other.invalid']},
+            for rights in ({guard.DOMAIN_KEY:None},{guard.DOMAIN_KEY:[]},{guard.DOMAIN_KEY:'applinks:other.invalid'},
+                           {guard.DOMAIN_KEY:['applinks:other.invalid']},{guard.DOMAIN_KEY:['*',1]},
                            {guard.TAG:[]},{'application-identifier':guard.PROFILE_PREFIX+'.com.kanatake.app'}):
                 with self.subTest(rights=rights), self.assertRaises(guard.Rejected):
                     guard.verify_profile({**profile,'Entitlements':{**ent,**rights}})
             with self.assertRaises(guard.Rejected):
                 guard.verify_profile({**profile,'ApplicationIdentifierPrefix':['TESTTEAM01'],
                     'Entitlements':{**ent,'application-identifier':'TESTTEAM01.'+guard.BUNDLE}})
+
+
+    def test_links_signed_claim_is_exact_not_profile_wildcard(self):
+        with patch.object(guard,'LINKS',True), patch.object(guard,'BUNDLE',guard.DEDICATED['bundle']):
+            signing = {**self.ent,
+                       'application-identifier':guard.PROFILE_PREFIX+'.'+guard.BUNDLE}
+            profile = {**self.profile,'ApplicationIdentifierPrefix':[guard.PROFILE_PREFIX],
+                       'Entitlements':{**signing,guard.DOMAIN_KEY:'*'}}
+            info = {'CFBundleIdentifier':guard.BUNDLE,'CFBundleDisplayName':guard.NAME,
+                    'CFBundleVersion':'1','CFBundleShortVersionString':'1.0.0'}
+            app_ent = {k:v for k,v in signing.items() if k != 'aps-environment'}
+            with patch.object(guard,'plist',return_value=info), patch.object(guard,'verify_assets'):
+                guard.verify_signed('.', {**app_ent,guard.DOMAIN_KEY:[guard.DOMAIN]},
+                                    profile,profile,'1.0.0','1')
+                for domains in (None, '*', ['*'], [guard.DOMAIN,'applinks:other.invalid']):
+                    with self.subTest(domains=domains), self.assertRaises(guard.Rejected):
+                        guard.verify_signed('.', {**app_ent,guard.DOMAIN_KEY:domains},
+                                            profile,profile,'1.0.0','1')
 
     def test_no_standard_export_upload_destination_or_untrusted_profile(self):
         for opt in ({'testFlightInternalTestingOnly':False},{'testFlightInternalTestingOnly':'true'},

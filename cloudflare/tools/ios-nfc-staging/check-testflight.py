@@ -87,7 +87,11 @@ def verify_profile(profile):
         require(prefix == [PROFILE_PREFIX],
                 'Associated Domains profile does not match the reviewed staging app identifier.')
         domains = ent.get(DOMAIN_KEY)
-        require(isinstance(domains, list) and (DOMAIN in domains or '*' in domains),
+        # Apple profiles can encode this allowlist as a single "*" wildcard.
+        # The signed app must still claim exactly [DOMAIN] in verify_signed().
+        require(domains == '*' or (
+                    isinstance(domains, list) and all(isinstance(item, str) for item in domains)
+                    and (DOMAIN in domains or '*' in domains)),
                 'The dedicated App Store profile does not grant Associated Domains.')
     return ent
 
