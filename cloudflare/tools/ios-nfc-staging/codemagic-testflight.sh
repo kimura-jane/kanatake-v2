@@ -8,7 +8,7 @@ branch='dot/nfc-ios-testflight'
 if [[ "$#" == 1 && "$1" == --dedicated-links ]]; then
   dedicated=1
   links=1
-  branch='dot/nfc-ios-background-link'
+  branch='dot/nfc-ios-background-worker-link'
 elif [[ "$#" == 1 && "$1" == --dedicated ]]; then
   dedicated=1
   branch='dot/nfc-ios-staging-testflight'

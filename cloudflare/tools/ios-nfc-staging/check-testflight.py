@@ -18,7 +18,7 @@ NAME = 'かなたけNFC検証'
 DEDICATED = {'bundle':'com.kanatake.app.nfcstaging', 'preferences':'KanatakeNfcStagingTestFlightV1'}
 LINKS = False
 DOMAIN_KEY = 'com.apple.developer.associated-domains'
-DOMAIN = 'applinks:kimura-jane.github.io'
+DOMAIN = 'applinks:kanatake-nfc-staging.la-kofu.workers.dev'
 PROFILE_PREFIX = '749U79F98B'
 
 

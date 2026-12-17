@@ -111,7 +111,10 @@ if (links) {
   ].join('\n'));
   await change(native,'    @objc func capabilities(_ call: CAPPluginCall) {',sendReady+'\n    @objc func capabilities(_ call: CAPPluginCall) {');
   await change(native,'"background": false','"background": true');
-  await change(native,'["/kanatae-app/nfc/", "/kanatae-app/nfc"].contains',JSON.stringify(['/kanatae-app/nfc/', '/kanatae-app/nfc',appPath])+'.contains');
+  await change(native,'urlParts.host?.lowercased() == "kimura-jane.github.io",','');
+  await change(native,'["/kanatae-app/nfc/", "/kanatae-app/nfc"].contains(urlParts.percentEncodedPath) else {',
+    '((urlParts.host?.lowercased() == "kimura-jane.github.io" && ["/kanatae-app/nfc/", "/kanatae-app/nfc"].contains(urlParts.percentEncodedPath)) || '+
+    '(urlParts.host?.lowercased() == "kanatake-nfc-staging.la-kofu.workers.dev" && urlParts.percentEncodedPath == "'+appPath+'")) else {');
   await change(native,'urlParts.percentEncodedPath = "/kanatae-app/nfc/"',
     'if urlParts.percentEncodedPath == "/kanatae-app/nfc" { urlParts.percentEncodedPath = "/kanatae-app/nfc/" }');
   await write(native,(await read(native))+'\n'+await readFile(new URL('KanatakeNfcLinkInbox.swift',overlay),'utf8'));
@@ -127,12 +130,13 @@ if (links) {
   await change(app+'/SceneDelegate.swift','        SceneDelegateProxy.shared.scene(scene, continue: userActivity)',
     '        KanatakeNfcLinkInbox.shared.accept(userActivity)');
   await change(app+'/App.entitlements','</dict>',
-    '\t<key>com.apple.developer.associated-domains</key>\n\t<array><string>applinks:kimura-jane.github.io</string></array>\n</dict>');
+    '\t<key>com.apple.developer.associated-domains</key>\n\t<array><string>applinks:kanatake-nfc-staging.la-kofu.workers.dev</string></array>\n</dict>');
   const visit = 'www/visit-nfc.js';
   await change(visit,'if(url.origin!==LINK_ORIGIN||url.pathname!==LINK_PATH||url.username||url.password||url.search)return null;',[
     'const isBackground=source==="ios_background";',
-    '  const pathAllowed=isBackground?url.pathname==="'+appPath+'":(url.pathname===LINK_PATH||url.pathname==="'+appPath+'");',
-    '  if(url.origin!==LINK_ORIGIN||!pathAllowed||url.username||url.password||url.search)return null;'
+    '  const workerLink=url.origin==="'+stage+'"&&url.pathname==="'+appPath+'";',
+    '  const legacyReader=url.origin===LINK_ORIGIN&&url.pathname===LINK_PATH;',
+    '  if(!(workerLink||(!isBackground&&legacyReader))||url.username||url.password||url.search)return null;'
   ].join('\n'));
   await change(visit,'try{await onRead(payload);}finally{busy=false;}','try{return await onRead(payload);}finally{busy=false;}');
   await change(visit,'async function scan(){',(await readFile(new URL('nfc-background-handler.js',overlay),'utf8'))+'async function scan(){');

@@ -11,7 +11,9 @@ import { DatabaseSync } from 'node:sqlite';
 const scratch = mkdtempSync(join(tmpdir(),'kanatake-stage-routes-'));
 const bundle = join(scratch,'bundle');
 try {
-  execFileSync(process.execPath,[fileURLToPath(new URL('prepare-nfc-staging.mjs',import.meta.url)),bundle,randomUUID()]);
+  const workerLinks = process.argv[2] === '--worker-links';
+  execFileSync(process.execPath,[fileURLToPath(new URL('prepare-nfc-staging.mjs',import.meta.url)),bundle,randomUUID(),
+    ...(workerLinks ? ['--worker-links'] : [])]);
   const {default:worker}=await import(pathToFileURL(join(bundle,'entry.mjs')));
   const db = new DatabaseSync(':memory:');
   try {
@@ -48,6 +50,32 @@ try {
     const insert = db.prepare('INSERT INTO checkin_pending_reviews(request_id,device_id,scanned_at,scanned_date_jst,reason) VALUES(?,?,?,?,?)');
     for(const id of ids) insert.run(id,id,now,day,'schedule_unavailable');
     const num = sql => db.prepare(sql).get().n;
+    const noBindings = new Proxy({}, {get(){throw Error('Public link routes must not read any bindings');}});
+    const aasaPath = '/.well-known/apple-app-site-association';
+    const landingPath = '/kanatae-app/nfc/staging/';
+    if (workerLinks) {
+      const aasa = await send(aasaPath,{bindings:noBindings});
+      assert.equal(aasa.status,200);
+      assert.equal(aasa.headers.get('content-type'),'application/json');
+      assert.equal(aasa.headers.get('location'),null);
+      assert.deepEqual(await aasa.json(),{applinks:{details:[{appIDs:['749U79F98B.com.kanatake.app.nfcstaging'],components:[{'/':landingPath}]}]}});
+      const head = await send(aasaPath,{method:'HEAD',bindings:noBindings});
+      assert.equal(head.status,200);
+      assert.equal(await head.text(),'');
+      const landing = await send(landingPath,{bindings:noBindings});
+      assert.equal(landing.status,200);
+      assert.match(landing.headers.get('content-type'),/^text\/html/);
+      assert.equal(landing.headers.get('location'),null);
+      assert.equal(landing.headers.get('referrer-policy'),'no-referrer');
+      assert.match(await landing.text(),/ストアが開かないとき/);
+      for(const path of [aasaPath,landingPath]) {
+        assert.equal((await send(path,{method:'POST', bindings:noBindings})).status,405);
+        assert.equal((await send(path,{origin:'https://kanatake-api.la-kofu.workers.dev',bindings:noBindings})).status,403);
+      }
+    } else {
+      assert.equal((await send(aasaPath,{bindings:noBindings})).status,404);
+      assert.equal((await send(landingPath,{bindings:noBindings})).status,404);
+    }
     // Deployment identity alone is not DB readiness; the real client route proves readiness.
     assert.equal((await send('/')).status,200);
     assert.equal((await send('/checkin-policy',{body:{device_id:'stage-health'}})).status,200);

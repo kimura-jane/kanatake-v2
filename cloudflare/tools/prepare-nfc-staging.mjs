@@ -2,12 +2,13 @@ const ENTRY = "import worker from './worker-nfc-review.mjs';\n\nconst admin = ne
 const SCHEMA = "CREATE TABLE devices(device_id TEXT PRIMARY KEY,created_at TEXT DEFAULT(datetime('now')),welcome_coupon_used INTEGER DEFAULT 0,birth_month INTEGER,birthday_coupon_used_year INTEGER);\nCREATE TABLE stamp_points(device_id TEXT PRIMARY KEY,current_points INTEGER DEFAULT 0,total_redeemed INTEGER DEFAULT 0,megami_coupon_active INTEGER DEFAULT 0);\nCREATE TABLE checkin_claims_v2(request_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,checkin_date_jst TEXT NOT NULL,attempt_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT(datetime('now')),UNIQUE(device_id,checkin_date_jst));\nCREATE TABLE checkin_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,location_id INTEGER NOT NULL,checked_in_at TEXT DEFAULT(datetime('now')),spot_name TEXT DEFAULT '');\nCREATE TABLE coupon_operations_v1(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,operation TEXT NOT NULL,request_id TEXT NOT NULL,coupon_generation INTEGER NOT NULL,attempt_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT(datetime('now')),UNIQUE(device_id,operation,request_id));\nCREATE TABLE reviews(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,nickname TEXT NOT NULL,body TEXT NOT NULL,approved INTEGER DEFAULT 0,owner_reply TEXT,owner_reply_at TEXT,created_at TEXT DEFAULT(datetime('now')));";
 
 // Build a dedicated staging artifact. No Cloudflare commands are run by this script.
-// node cloudflare/tools/prepare-nfc-staging.mjs <new-output-dir> <staging-D1-uuid>
+// node cloudflare/tools/prepare-nfc-staging.mjs <new-output-dir> <staging-D1-uuid> [--worker-links]
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const [outArg, dbId, ...extra] = process.argv.slice(2);
-if (!outArg || extra.length || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(dbId ?? ''))
+const [outArg, dbId, mode, ...extra] = process.argv.slice(2);
+const withWorkerLinks = mode === '--worker-links';
+if (!outArg || (mode !== undefined && !withWorkerLinks) || extra.length || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(dbId ?? ''))
   throw Error('Pass a new output directory and the dedicated staging D1 UUID.');
 const out = resolve(outArg);
 const source = path => readFile(new URL(path,import.meta.url),'utf8');
@@ -24,6 +25,13 @@ let worker = await source('../worker-nfc-review.mjs');
 worker = replaceOnce(worker,'const schedule=await scheduleState(dayJst);','const schedule=dayJst===getJstDate(new Date(receivedAt))?"open":"not_listed";');
 const mig1 = await source('../migration-nfc-review.sql');
 const mig2 = await source('../migration-nfc-credentials.sql');
+let entry = ENTRY;
+if (withWorkerLinks) {
+  entry = replaceOnce(entry, "import worker from './worker-nfc-review.mjs';",
+    "import worker from './worker-nfc-review.mjs';\nimport { stagingNfcLinks } from './staging-link-http.mjs';");
+  entry = replaceOnce(entry, "    if (url.pathname === '/admin.html'",
+    "    const links = stagingNfcLinks(request, url);\n    if (links) return links;\n    if (url.pathname === '/admin.html'");
+}
 const config = {
   name:'kanatake-nfc-staging', main:'entry.mjs', compatibility_date:'2026-12-16',
   workers_dev:true, preview_urls:false,
@@ -35,7 +43,8 @@ await mkdir(resolve(out,'assets'));
 await mkdir(resolve(out,'migrations'));
 await Promise.all([
   writeFile(resolve(out,'wrangler.jsonc'),JSON.stringify(config,null,2)+'\n'),
-  writeFile(resolve(out,'entry.mjs'),ENTRY),
+  writeFile(resolve(out,'entry.mjs'),entry),
+  ...(withWorkerLinks ? [source('./staging-link-http.mjs').then(s => writeFile(resolve(out,'staging-link-http.mjs'),s))] : []),
   writeFile(resolve(out,'worker-nfc-review.mjs'),worker),
   writeFile(resolve(out,'assets/admin.html'),admin),
   writeFile(resolve(out,'migrations/0001_empty_sandbox.sql'),SCHEMA+'\n'+mig1+'\n'+mig2),
