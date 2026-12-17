@@ -63,3 +63,9 @@ node cloudflare/tools/verify-nfc-ios-staging.mjs "$OUT"
 5. App Store Connectで Internal 表示を確認後、本人のみの内部グループへビルドを手動で追加。対象iPhoneに「かなたけNFC検証」が通常版とは別に入ることを確認し、その後に上記の「タグの現物確認と片付け」へ進みます。
 
 [アプリ枠の新規登録](https://developer.apple.com/jp/help/app-store-connect/create-an-app-record/add-a-new-app/) / [App Store Connectプロファイル](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/) / [内部テスターの追加](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+
+### 検証iPhoneで読み取りが止まる場合
+
+- 「タグを読み取りました」は物理読み取りの結果で、「このタグはテスト受付の対象外です」はサーバーの結果です。停止中のタグで前者のあとに後者が出て0ptなら、読取りと停止判定は正常です。物理読取りの調査中はタグを有効にしたり書き直したりしません。
+- NFCのシートが閉じたら、「タグを読み取る」の下のコードだけを報告します。例：`NFC06` は接続、`NFC07` はNDEF読取り、`NFC08` はURIレコード、`NFC09` はリンク先、`NFC10` はフラグメントの書式、`NFC11` はUID不一致。タグのURL・鍵・UIDは報告に含めません。
+- この読み取りはアプリを開いてボタンから行います。SafariのURL表示は別経路で、その404だけではアプリ内の読取り失敗を示しません。

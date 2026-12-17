@@ -31,6 +31,15 @@ assert.doesNotMatch(read(join(app,'AppDelegate.swift')), /registerForRemoteNotif
 assert.doesNotMatch(read(join(app,'App.entitlements')), /aps-environment/);
 assert.match(read(join(app,'App.entitlements')), /<string>TAG<\/string>/);
 assert.doesNotMatch(read(join(dir,'ios/App/CapApp-SPM/Package.swift')), /PushNotifications/);
+const swift = read(join(app,'KanatakeNfcPlugin.swift'));
+if(dedicated) {
+  assert.equal(swift,read(fileURLToPath(new URL('./ios-nfc-staging/KanatakeNfcDiagnostic.swift',import.meta.url))));
+  const visit = read(join(app,'public/visit-nfc.js'));
+  assert.match(visit,/const event=await bridge\(\)\.scan\(\)/);
+  assert.doesNotMatch(visit,/addListener\("tagRead"|takePending/);
+} else {
+  assert.match(swift,/notifyListeners\("tagRead"/);
+}
 const names = ['index.html','stage.js','visit-nfc.js','checkin-offline.js'];
 for (const name of names) assert.equal(read(join(app,'public',name)),read(join(dir,'www',name)));
 for (const file of readdirSync(join(app,'public'))) {
@@ -84,7 +93,7 @@ try {
     const response = await worker.fetch(new Request(r.url(),{method:r.method(),headers:r.headers(),body:r.postData()??undefined}),env);
     return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
   });
-  await page.addInitScript(({uid,key,testflight})=>{
+  await page.addInitScript(({uid,key,testflight,dedicated})=>{
     const defaultGroup='CapacitorStorage';
     let group=defaultGroup;
     const qualified = key => 'pref:'+group+':'+key;
@@ -93,9 +102,15 @@ try {
     window.testflightPrefAccess = [];
     let listener;
     const read = async () => {
+      await new Promise(resolve=>setTimeout(resolve,30));
+      const code=window.mockScanError;
+      if(code) throw Object.assign(Error('Never display '+key),{code});
       const counter = Number(localStorage.getItem('mockCounter')) + 1;
       localStorage.setItem('mockCounter',String(counter));
-      listener({uid,source:'ios_reader',url:'https://kimura-jane.github.io/kanatae-app/nfc/#k='+key+'&m='+uid+'x'+counter.toString(16).padStart(6,'0')});
+      const event={uid,source:window.mockInvalidSource?'url_open':'ios_reader',
+        url:'https://kimura-jane.github.io/kanatae-app/nfc/#k='+key+'&m='+uid+'x'+counter.toString(16).padStart(6,'0')};
+      if(dedicated) return event;
+      listener(event);
     };
     // Simulate only the native bridge, never the business logic or the network.
     window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:name=>name==='KanatakeNfc', Plugins:{
@@ -108,7 +123,7 @@ try {
     }};
     localStorage.setItem('kanatake_device_id','ignored-production-sentinel');
     localStorage.setItem('kanatake_pending_checkins_v1','untouched');
-  },{uid,key,testflight});
+  },{uid,key,testflight,dedicated});
   const status = text => page.locator('#status').getByText(text,{exact:true}).waitFor();
   const scans = () => sent.filter(p=>p==='/checkin-v2').length;
   await page.goto(www+'/index.html');
@@ -118,9 +133,47 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   // No real traffic: a disallowed origin must be rejected by the JS allowlist itself.
   assert.equal(await page.evaluate(async()=>{try{ await fetch('https://other.invalid/checkin-v2',{method:'POST'}); }catch(e){return e.message==='Staging only';}}),true);
+  const readButton=page.locator('#nfc-visit-start');
+  const nfcText=page.locator('#nfc-visit-message');
+  if(dedicated) {
+    for(const code of ['NFC02','NFC03','NFC04','NFC05','NFC06','NFC07','NFC08','NFC09','NFC10','NFC11','NFC14','unknown']) {
+      await page.evaluate(value=>{window.mockScanError=value;},code);
+      await readButton.click();
+      await nfcText.getByText('（'+(code==='unknown'?'NFC12':code)+'）').waitFor();
+      assert.equal(await readButton.isEnabled(),true);
+      assert.equal(scans(),0);
+    }
+    await page.evaluate(()=>{window.mockScanError=null;window.mockInvalidSource=true;});
+    await readButton.click();
+    await nfcText.getByText('（NFC13）').waitFor();
+    assert.equal(scans(),0);
+    assert.match(await page.locator('#pending').innerText(),/未送信 0件/);
+    assert.equal(await page.locator('#points').innerText(),'0');
+    assert.equal((await page.locator('body').innerText()).includes(key),false);
+    assert.equal((await page.locator('body').innerText()).includes(uid),false);
+    await page.evaluate(()=>{window.mockInvalidSource=false;});
+    // A good physical-read result and disabled staging tag are distinct outcomes.
+    db.prepare('UPDATE nfc_tags SET enabled=0 WHERE uid=?').run(uid);
+    await readButton.click();
+    await nfcText.getByText('タグを読み取りました',{exact:true}).waitFor();
+    await status('このタグはテスト受付の対象外です');
+    assert.equal(scans(),1);
+    assert.equal(await page.locator('#points').innerText(),'0');
+    assert.match(await page.locator('#pending').innerText(),/対象外 1件/);
+    const stored=await page.evaluate(()=>['kanatake_stage_pending_v1','pref:KanatakeNfcStagingTestFlightV1:kanatake_stage_pending_v1']
+      .map(name=>JSON.parse(localStorage.getItem(name)).records));
+    for(const records of stored) {
+      assert.equal(records.length,1);
+      assert.equal(records[0].status,'rejected');
+      for(const field of ['nfc_token','nfc_uid','nfc_counter']) assert.equal(field in records[0],false);
+    }
+    db.prepare('UPDATE nfc_tags SET enabled=1 WHERE uid=?').run(uid);
+    sent.length=0;
+  }
   await page.context().setOffline(true);
   await page.locator('#nfc-visit-start').click();
   await page.locator('#pending').getByText(/未送信 1件/).waitFor();
+  if(dedicated) await nfcText.getByText('タグを読み取りました',{exact:true}).waitFor();
   assert.equal(scans(),0);
   await page.reload();
   await page.locator('#pending').getByText(/未送信 1件/).waitFor();

@@ -43,6 +43,36 @@ await change('www/stage.js','  const key = \'kanatake_stage_device_v1\';',[
   "  const key = 'kanatake_stage_device_v1';"
 ].join('\n'));
 await change('www/index.html','<h1>かなたけ NFC検証</h1>','<h1>かなたけ NFC検証・内部TestFlight</h1>');
+if (dedicated) {
+  const overlay = new URL('./ios-nfc-staging/', import.meta.url);
+  await write(app+'/KanatakeNfcPlugin.swift', await readFile(new URL('KanatakeNfcDiagnostic.swift',overlay),'utf8'));
+  // Replace only the native JS entry point in the scratch copy; production and Web NFC are unchanged.
+  await change('www/visit-nfc.js',[
+    '  if(nativeAvailable){',
+    '    try{await bridge().scan();}',
+    '    catch{el("nfc-visit-message").textContent="NFCを読み取れませんでした。もう一度お試しください。";}',
+    '    return;',
+    '  }'
+  ].join('\n'), (await readFile(new URL('nfc-diagnostic-handler.js',overlay),'utf8')).trimEnd());
+  // The dedicated bridge returns one result per scan, not a separate listener event.
+  const visitJs = await read('www/visit-nfc.js');
+  const begin = '      if(nativeAvailable){\n        await bridge().addListener("tagRead",event=>{';
+  const end = '\n      }\n    }\n  }catch{nativeAvailable=false;nativeBackground=false;}';
+  const startAt = visitJs.indexOf(begin);
+  const endAt = visitJs.indexOf(end, startAt + begin.length);
+  if (startAt < 0 || endAt < 0 || visitJs.lastIndexOf(begin) !== startAt)
+    throw Error('Review changed listener before TestFlight');
+  await write('www/visit-nfc.js',visitJs.slice(0,startAt)+visitJs.slice(endAt+'\n      }'.length));
+  await change('www/checkin-offline.js','    const raw = JSON.stringify(state);',[
+    '    // Keep terminal diagnostics without keeping an already rejected tag credential.',
+    '    state.records = state.records.map(function (item) {',
+    '      if (item.status !== "rejected" || item.checkin_method !== "nfc") return item;',
+    '      const {nfc_token, nfc_uid, nfc_counter, ...diagnostic} = item;',
+    '      return diagnostic;',
+    '    });',
+    '    const raw = JSON.stringify(state);'
+  ].join('\n'));
+}
 // Declare the app's own use of its local Preferences; add the resource only to this scratch project.
 const privacyRef='E07E2EC60000000000000001';
 const privacyBuild='E07E2EC60000000000000002';
