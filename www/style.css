@@ -1241,37 +1241,20 @@ html, body {
   opacity: 0.6;
 }
 
-/* 出店マップ */
-#map.home-map { background: #eeeede; border-color: #d4dcc1; }
-#map .kanatake-basemap { filter: saturate(.58) sepia(.10) brightness(1.025); }
-#map .kanatake-map-pin {
-  display: grid; place-items: center; box-sizing: border-box;
-  border: 2px solid #718951; border-radius: 50%; background: #fffcf1;
-}
-#map .kanatake-map-pin.is-selected { border: 4px solid #3c5629; }
-#map .kanatake-map-pin img { display: block; width: 81%; height: 81%; object-fit: contain; }
+/* 出店マップ：元の見出し・地図枠・番号付き一覧を維持 */
+#map.home-map { background: #eeeede; }
+#map .kanatake-basemap { filter: saturate(.72) sepia(.07); }
+#map .kanatake-map-pin { box-sizing: border-box; display: grid; place-items: center; border: 1px solid #788c56; border-radius: 50%; background: #fffdf5; }
+#map .kanatake-map-pin.is-selected { border: 3px solid #3c5629; }
+#map .kanatake-map-pin img { display: block; width: 86%; height: 86%; object-fit: contain; }
 #map .kanatake-map-pin:focus-visible { outline: 3px solid #553c2c; outline-offset: 2px; }
-.kanatake-map-status { margin: 8px 0; color: #523c2e; font-size: .86rem; }
-.kanatake-spot-detail {
-  margin: 10px 0; padding: 13px; border: 1px solid #d4dcc1; border-radius: 14px;
-  background: #fffcf3; color: #503a2b;
-  display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between;
-}
+.kanatake-map-overview { min-height: 40px; padding: 0 10px; color: #513b2d; background: #fffdf5; border: 1px solid #d3c9ae; border-radius: 9px; font: inherit; font-size: .83rem; cursor: pointer; }
+.kanatake-map-status { margin: 8px 0; color: inherit; font-size: .86rem; }
+.kanatake-spot-detail:not([hidden]) { margin: 10px 0; padding: 10px 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; color: inherit; border: 1px solid color-mix(in srgb, currentColor 27%, transparent); border-radius: 10px; }
 .kanatake-spot-info { min-width: 0; overflow-wrap: anywhere; }
 .kanatake-spot-when, .kanatake-spot-name { margin: 0; }
-.kanatake-spot-when { font-size: .84rem; font-weight: 700; color: #3c5629; }
-.kanatake-spot-name { font-size: 1.1rem; font-weight: 700; }
-.kanatake-spot-directions {
-  display: inline-flex; min-height: 44px; align-items: center; padding: 0 11px;
-  border-radius: 9px; background: #3c5629; color: #fff !important;
-  font-size: .84rem; font-weight: 700; text-decoration: none;
-}
-#spotList { list-style: none; padding: 0; }
-#spotList li { margin: 0; }
-.kanatake-spot-list-btn {
-  display: grid; grid-template-columns: minmax(3.7em,auto) 1fr; gap: 8px; align-items: center;
-  width: 100%; min-height: 44px; padding: 6px 4px; text-align: left; color: #503a2b;
-  font: inherit; font-size: .88rem; border: 0; border-bottom: 1px solid #d4dcc1; background: transparent;
-}
-.kanatake-spot-list-btn[aria-pressed="true"] { background: #eef2e4; }
-.kanatake-spot-list-date { color: #3c5629; white-space: nowrap; }
+.kanatake-spot-when { font-size: .84rem; }
+.kanatake-spot-name { font-size: .98rem; font-weight: 700; }
+.kanatake-spot-directions { display: inline-flex; min-height: 44px; align-items: center; color: inherit; font-size: .9rem; text-underline-offset: 3px; }
+.kanatake-spot-list-btn { min-height: 44px; display: inline; padding: 0 4px 0 0; text-align: left; color: inherit; font: inherit; border: 0; background: transparent; cursor: pointer; line-height: inherit; }
+.kanatake-spot-list-btn[aria-pressed="true"] .spot-name { text-decoration: underline; text-underline-offset: .23em; }
