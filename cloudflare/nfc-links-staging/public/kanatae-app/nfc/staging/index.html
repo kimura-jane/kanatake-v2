@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zFSPjXWrq/l04tHT7z/goP9IrygDe2Ykn/B5bry6u3A='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <script>
+  (() => {
+    // Never parse or forward the tag fragment. It is not proof of a tap.
+    try { history.replaceState(null, "", location.pathname); } catch {}
+    if (window.top !== window.self) return;
+    const ua = navigator.userAgent;
+    const android = /Android/i.test(ua);
+    const ios = /iPhone|iPad|iPod/i.test(ua) ||
+      (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    // Staging never links into the production app or a not-yet-published home route.
+    if (android) {
+      location.replace("https://play.google.com/store/apps/details?id=com.kanatake.app#");
+    } else if (ios) {
+      location.replace("https://apps.apple.com/jp/app/id6760612778#");
+    }
+  })();
+  </script>
+  <title>来店ポイント | おにぎり屋かなたけ</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #25211d; background: #faf7ef; }
+    body { margin: 0; }
+    main { max-width: 30rem; margin: 0 auto; padding: 3rem 1.25rem; line-height: 1.65; }
+    h1 { margin: .35rem 0 1rem; font-size: 2rem; line-height: 1.2; }
+    p { margin: 0 0 1rem; }
+    nav { display: grid; gap: .75rem; margin: 1.5rem 0; }
+    a { display: block; padding: .75rem 1rem; text-align: center; font-weight: 650; color: #173928; border: 1px solid currentColor; border-radius: .5rem; }
+    a:focus-visible { outline: .2rem solid #173928; outline-offset: .2rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>おにぎり屋かなたけ</p>
+    <h1>来店ポイント</h1>
+    <p>ストアが開かないときは、下からお使いの端末を選んでください。</p>
+    <nav aria-label="アプリの入手先">
+      <a href="https://apps.apple.com/jp/app/id6760612778#" rel="noopener noreferrer">iPhone：App Store</a>
+      <a href="https://play.google.com/store/apps/details?id=com.kanatake.app#" rel="noopener noreferrer">Android：Google Play</a>
+    </nav>
+    <p>検証用タグです。ストアで配信中のアプリでは、このタグのポイントは付きません。</p>
+  </main>
+</body>
+</html>

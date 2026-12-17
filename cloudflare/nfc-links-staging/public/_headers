@@ -1,0 +1,15 @@
+/.well-known/apple-app-site-association
+  ! Access-Control-Allow-Origin
+  Content-Type: application/json
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+/kanatae-app/nfc/staging/
+  ! Access-Control-Allow-Origin
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+  Content-Security-Policy: default-src 'none'; script-src 'sha256-zFSPjXWrq/l04tHT7z/goP9IrygDe2Ykn/B5bry6u3A='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

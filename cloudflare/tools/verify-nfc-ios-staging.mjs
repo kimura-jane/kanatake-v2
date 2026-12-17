@@ -41,7 +41,7 @@ if(dedicated) {
     assert.match(read(join(app,'AppDelegate.swift')),/KanatakeNfcLinkInbox\.shared\.accept\(userActivity\)/);
     assert.match(read(join(app,'SceneDelegate.swift')),/connectionOptions\.userActivities/);
     assert.match(read(join(app,'SceneDelegate.swift')),/KanatakeNfcLinkInbox\.shared\.accept\(userActivity\)/);
-    assert.match(read(join(app,'App.entitlements')),/applinks:kimura-jane\.github\.io/);
+    assert.match(read(join(app,'App.entitlements')),/applinks:kanatake-nfc-links-staging\.la-kofu\.workers\.dev/);
   } else assert.equal(swift,read(fileURLToPath(new URL('./ios-nfc-staging/KanatakeNfcDiagnostic.swift',import.meta.url))));
   const visit = read(join(app,'public/visit-nfc.js'));
   assert.match(visit,/const event=await bridge\(\)\.scan\(\)/);
@@ -125,7 +125,7 @@ try {
     window.deliverBackgroundFixture=(path='/kanatae-app/nfc/staging/')=>{
       const n=Number(localStorage.getItem('mockCounter'))+1;
       localStorage.setItem('mockCounter',String(n));
-      inbox.push({id:'fixture-'+n,source:'ios_background',url:'https://kimura-jane.github.io'+path+'#k='+key+'&m='+uid+'x'+n.toString(16).padStart(6,'0')});
+      inbox.push({id:'fixture-'+n,source:'ios_background',url:'https://kanatake-nfc-links-staging.la-kofu.workers.dev'+path+'#k='+key+'&m='+uid+'x'+n.toString(16).padStart(6,'0')});
       signal?.();
     };
     window.mockBackgroundUnacked=()=>inbox.length;

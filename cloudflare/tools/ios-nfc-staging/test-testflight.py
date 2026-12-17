@@ -82,7 +82,9 @@ class Gates(unittest.TestCase):
                     guard.verify_profile({**profile,'Entitlements':{**ent,guard.DOMAIN_KEY:domains}})
             self.assertEqual(guard.expected_app_entitlements(),{guard.TAG:['TAG'],guard.DOMAIN_KEY:[guard.DOMAIN]})
             for rights in ({guard.DOMAIN_KEY:None},{guard.DOMAIN_KEY:[]},{guard.DOMAIN_KEY:'applinks:other.invalid'},
-                           {guard.DOMAIN_KEY:['applinks:other.invalid']},{guard.DOMAIN_KEY:['*',1]},
+                           {guard.DOMAIN_KEY:['applinks:other.invalid']},{guard.DOMAIN_KEY:['applinks:kimura-jane.github.io']},
+                           {guard.DOMAIN_KEY:['applinks:kanatake-nfc-staging.la-kofu.workers.dev']},
+                           {guard.DOMAIN_KEY:['*',1]},
                            {guard.TAG:[]},{'application-identifier':guard.PROFILE_PREFIX+'.com.kanatake.app'}):
                 with self.subTest(rights=rights), self.assertRaises(guard.Rejected):
                     guard.verify_profile({**profile,'Entitlements':{**ent,**rights}})

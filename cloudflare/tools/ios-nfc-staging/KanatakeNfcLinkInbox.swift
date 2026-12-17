@@ -16,7 +16,7 @@ final class KanatakeNfcLinkInbox {
 
     private func stageParts(_ value: URL) -> URLComponents? {
         guard let parts = URLComponents(url: value, resolvingAgainstBaseURL: false),
-              parts.scheme?.lowercased() == "https", parts.host?.lowercased() == "kimura-jane.github.io",
+              parts.scheme?.lowercased() == "https", parts.host?.lowercased() == "kanatake-nfc-links-staging.la-kofu.workers.dev",
               parts.port == nil, parts.user == nil, parts.password == nil, parts.percentEncodedQuery == nil,
               parts.percentEncodedPath == path else { return nil }
         return parts
