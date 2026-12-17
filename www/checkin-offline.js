@@ -120,7 +120,14 @@
         throw new Error("NFCタグを読み取れませんでした");
       }
       if (!input.device_id) throw new Error("端末IDを取得できませんでした");
-      const now = new Date();
+      // Preserve the native receipt day across midnight and use its UUID for safe retries.
+      const background = method === "nfc" && input.nfc_source === "ios_background";
+      const timestamp = background ? Date.parse(input.nfc_received_at) : NaN;
+      if (background && (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.nfc_event_id || "") ||
+          !Number.isFinite(timestamp) || Math.abs(timestamp - Date.now()) > 120000)) {
+        throw new Error("タグをもう一度読み取ってください");
+      }
+      const now = background ? new Date(timestamp) : new Date();
       const day = dateInJst(now);
       const existing = state.records.find(function (item) {
         return item.device_id === input.device_id &&
@@ -131,7 +138,7 @@
         throw new Error("未確定の来店記録が多すぎます。通信回復後に再度お試しください");
       }
       const record = {
-        id: crypto.randomUUID(),
+        id: background ? input.nfc_event_id : crypto.randomUUID(),
         device_id: input.device_id,
         qr_data: qr,
         checkin_method: method,
@@ -141,11 +148,6 @@
         spot_name: typeof input.spot_name === "string" ? input.spot_name : "",
         status: "pending"
       };
-      if (Number.isFinite(input.latitude) && Number.isFinite(input.longitude)) {
-        record.latitude = input.latitude;
-        record.longitude = input.longitude;
-        if (Number.isFinite(input.accuracy)) record.accuracy = input.accuracy;
-      }
       await storeRecords(state.records.concat(record));
       if (flushPromise) enqueuedDuringFlush = true;
       return { record: Object.assign({}, record), duplicate: false };
@@ -174,13 +176,19 @@
           scanned_at: record.scanned_at,
           scanned_date_jst: record.scanned_date_jst,
           spot_name: record.spot_name,
-          latitude: record.latitude == null ? null : record.latitude,
-          longitude: record.longitude == null ? null : record.longitude,
-          accuracy: record.accuracy == null ? null : record.accuracy
+          // Even pre-upgrade queued records do not forward GPS coordinates.
+          latitude: null,
+          longitude: null,
+          accuracy: null
         }),
         signal: controller ? controller.signal : undefined
       });
       const data = await res.json().catch(function () { return {}; });
+      // NFC-only pause: keep this request intact, but let later QR records sync.
+      if (record.checkin_method === "nfc" && res.status === 503 &&
+          data.code === "nfc_not_enabled" && data.retryable === true) {
+        return { status: "nfc_paused" };
+      }
       if ((res.status === 202 || res.status === 403) && data.code === "checkin_pending_review") {
         return { status: "review", error: String(data.error || "店舗で確認中です") };
       }
@@ -215,8 +223,13 @@
     for (const record of snapshot) {
       if (record.status !== "pending" && record.status !== "review") continue;
       const outcome = await submit(record);
+      if (outcome.status === "nfc_paused") continue;
       // API停止中は次の受付にも連続送信せず、次回の通信回復まで待つ。
-      if (outcome.status === "pending") { if (record.status === "review") continue; break; }
+      if (outcome.status === "pending") {
+        if (record.status === "review") continue;
+        result.blocked = true;
+        break;
+      }
       await serialized(async function () {
         const state = await loadState();
         const index = state.records.findIndex(function (item) { return item.id === record.id; });
@@ -229,6 +242,11 @@
             status: outcome.status === "review" ? "review" : "rejected",
             error: outcome.error
           });
+          if (outcome.status === "rejected" && record.checkin_method === "nfc") {
+            delete next[index].nfc_token;
+            delete next[index].nfc_uid;
+            delete next[index].nfc_counter;
+          }
         }
         await storeRecords(next);
       });
@@ -258,8 +276,9 @@
       combined.reviewCount = result.reviewCount;
       combined.pending = result.pending;
       combined.rejectedCount = result.rejectedCount;
-      if (!enqueuedDuringFlush || navigator.onLine === false ||
-          (result.pending > 0 && result.confirmed.length === 0 && result.already.length === 0)) {
+      // On resume the previous snapshot may contain no pending rows even as NFC arrives.
+      // A new pending row is not proof of a failed request. Retry only if not network-blocked.
+      if (!enqueuedDuringFlush || navigator.onLine === false || result.blocked) {
         break;
       }
     }

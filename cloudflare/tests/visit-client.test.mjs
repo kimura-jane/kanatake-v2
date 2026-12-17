@@ -65,3 +65,29 @@ test('only the exact tag URL, mirror syntax and matching physical UID are accept
  assert.equal(parse(url+'&k='+nfc.nfc_token,'','ios_background'),null);
  assert.equal(parse(url,'','ios_background').nfc_uid,nfc.nfc_uid);
 });
+
+test('NFC-only pause keeps the original receipt across reload without blocking QR',async()=>{
+ const storage=memory();
+ const q=queue(storage,true,p=>p.checkin_method==='nfc'
+   ? response(503,{ok:false,code:'nfc_not_enabled',retryable:true})
+   : response(200,{ok:true,current_points:12}));
+ const first=await q.api.enqueue(nfc);
+ const qr=await q.api.enqueue({device_id:nfc.device_id,qr_data:'QR'});
+ const held=await q.api.flush();
+ assert.equal(held.pending,1);assert.equal(held.rejected.length,0);
+ assert.equal(held.confirmed[0]?.id,qr.record.id);
+ const retry=queue(storage,true,()=>response(409,{error:'already checked in today'}));
+ const [record]=await retry.api.pendingRecords();
+ assert.equal(record.id,first.record.id);assert.equal(record.status,'pending');
+ assert.equal(record.nfc_token,nfc.nfc_token);
+ assert.equal((await retry.api.flush()).already.length,1);
+ assert.equal(retry.posts[0].request_id,first.record.id);
+ assert.equal((await retry.api.pendingRecords()).length,0);
+});
+test('general 503 still suspends the flush without touching the queue',async()=>{
+ const q=queue(memory(),true,()=>response(503,{ok:false,code:'maintenance',retryable:true}));
+ await q.api.enqueue(nfc);
+ await q.api.enqueue({device_id:nfc.device_id,qr_data:'QR'});
+ assert.equal((await q.api.flush()).pending,2);
+ assert.equal(q.posts.length,1);
+});

@@ -1,5 +1,5 @@
 // REVIEW CANDIDATE: based on worker-1.4.0.js and pasted production Worker.
-// Keep NFC_CHECKIN_ENABLED unset until hardware/client integration is verified.
+// Production only: leave NFC_CHECKIN_ENABLED and NFC_CHECKIN_START_JST unset until authorized.
 // Arbitrary nonempty QR is intentionally supported per operator requirement.
 
 export default {
@@ -188,7 +188,7 @@ export default {
         if (!id) return json({error:"device_id required"},400,headers);
         const exception = await qrAllowed(env.DB,id);
         return json({ok:true,qr_allowed:receivedAt < QR_CUTOFF || exception,qr_exception:exception,
-          nfc_enabled:env.NFC_CHECKIN_ENABLED==="1",qr_cutoff_jst:"2027-02-01T00:00:00+09:00",server_time:new Date(receivedAt).toISOString()},200,headers);
+          nfc_enabled:openNfcStart(env,receivedAt)!==null,qr_cutoff_jst:"2027-02-01T00:00:00+09:00",server_time:new Date(receivedAt).toISOString()},200,headers);
       }
       if (path === "/checkin-v2" && method === "POST") {
         const result = await secureCheckin(env, await readBody(request), receivedAt);
@@ -454,6 +454,19 @@ export default {
 
 
 const QR_CUTOFF = Date.parse("2027-02-01T00:00:00+09:00");
+// This floor is NOT a scheduled opening. Both operator-controlled settings are required.
+// The authoritative clock is server receipt time, independent of the QR transition.
+const NFC_EARLIEST = Date.parse("2026-12-27T11:00:00+09:00");
+function openNfcStart(env,receivedAt) {
+  const value=env.NFC_CHECKIN_START_JST;
+  if(env.NFC_CHECKIN_ENABLED!=="1" || typeof value!=="string" ||
+     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/.test(value)) return null;
+  const start=Date.parse(value);
+  if(!(start>=NFC_EARLIEST && receivedAt>=start)) return null;
+  // Reject dates normalized by Date.parse (e.g. a nonexistent Feb 29 or hour 24).
+  const jst=new Date(start+9*3600000).toISOString().slice(0,19);
+  return jst===value.slice(0,19) ? start : null;
+}
 const AUTO_AGE_MS = 48 * 3600000;
 const FEED_URL = "https://kimura-jane.github.io/kanatae-app/spots-feed.json";
 function validId(v) { return typeof v === "string" && v.trim() && v.trim().length <= 128 ? v.trim() : ""; }
@@ -544,7 +557,10 @@ async function secureCheckin(env,b,receivedAt) {
   if(age < -CHECKIN_TIME_POLICY.maxFutureMs || dayJst > getJstDate(new Date(receivedAt))) return result(400,"checkin_future","端末の日時をご確認ください。",{retryable:false});
   let nfc=null;
   if(method==="nfc") {
-    if(env.NFC_CHECKIN_ENABLED!=="1") return result(403,"nfc_not_enabled","NFC受付はまだ開始していません。",{retryable:false});
+    // Replays above only read existing results. No new grant, review or counter while off.
+    const start=openNfcStart(env,receivedAt);
+    if(start===null) return result(503,"nfc_not_enabled","NFC受付は現在停止中です。",{retryable:true});
+    if(at.getTime()<start) return result(403,"nfc_before_start","受付開始前の記録です。もう一度タグを読み取ってください。",{retryable:false});
     const uid=validUid(b.nfc_uid),counter=validCounter(b.nfc_counter);
     // Source is a client assertion, NOT cryptographic proof of a physical scan.
     if(!uid||!counter||!validToken(b.nfc_token)||!["ios_background","ios_reader","android_webnfc"].includes(b.nfc_source))

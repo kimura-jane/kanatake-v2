@@ -717,6 +717,9 @@ html, body {
 }
 
 /* QRスキャン */
+#page-qr [hidden] { display: none !important; }
+#nfc-visit-start { min-height: 48px; margin: 0 auto 12px; }
+
 .qr-container {
   text-align: center;
   padding: 20px 0;

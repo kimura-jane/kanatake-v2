@@ -26,7 +26,7 @@ function fixture(){
    }
    return {bind(...a){return statement(query,a);},execute,async first(){return execute().results[0]??null;},async all(){return execute();},async run(){return execute();}};
  }
- const env={DB,ADMIN_PASSWORD:'test-password-only'};
+ const env={DB,ADMIN_PASSWORD:'test-password-only',NFC_CHECKIN_START_JST:'2026-12-27T11:00:00+09:00'};
  function day(iso){return new Date(Date.parse(iso)+32400000).toISOString().slice(0,10);}
  function payload(id,request,at,extra={}){return {device_id:id,request_id:request,qr_data:'store-fixture',scanned_at:at,scanned_date_jst:day(at),...extra};}
  async function call(path,body,now='2027-01-31T03:00:00Z',options={}){
@@ -170,4 +170,98 @@ test('NFC works after cutoff; token rotation disables tag and rejects old token'
  assert.equal((await f.call('/checkin-v2',p,cutoff)).body.code,'nfc_tag_not_allowed');
  assert.equal((await f.call('/checkin-v2',{...p,nfc_token:rotated.body.token},cutoff)).status,200);
  assert.equal(f.points('d'),1);
+});
+
+const launchJst = '2026-12-27T11:00:00+09:00';
+const launch = '2026-12-27T02:00:00.000Z';
+const beforeLaunch = '2026-12-27T01:59:59.999Z';
+const feed = {days:['2026-12-27','2026-12-28','2027-01-31','2027-02-01']};
+async function enabledTag(f){
+ const uid='04aabbccddeeff';
+ const res=await f.call('/admin/nfc-tags',{uid,action:'register'},t0,{admin:true});
+ assert.equal(res.status,200);
+ assert.equal((await f.call('/admin/nfc-tags',{uid,action:'update',enabled:1},t0,{admin:true})).status,200);
+ return {checkin_method:'nfc',nfc_uid:uid,nfc_counter:'000002',nfc_token:res.body.token,nfc_source:'ios_reader'};
+}
+function assertPaused(r){
+ assert.equal(r.status,503);
+ assert.equal(r.body.code,'nfc_not_enabled');
+ assert.equal(r.body.retryable,true);
+ assert.equal(r.body.ok,false);
+}
+test('NFC: missing/invalid/too-early settings and non-string flags fail closed with an active tag',async()=>{
+ const f=fixture(), tag=await enabledTag(f), p=f.payload('a','new',t0,tag);
+ for (const [flag,start] of [
+   ['1',undefined],['1',''],['1',0],['1','2026-12-27T10:59:59+09:00'],
+   ['1','2027-01-01'],['1','2026-12-27T02:00:00Z'],['1','2026-12-27T11:00:00+09:00 '],
+   ['1','2026-12-31T24:00:00+09:00'],['1','2027-01-00T11:00:00+09:00'],
+   [1,launchJst],['true',launchJst],['0',launchJst],[undefined,launchJst]
+ ]){
+   Object.assign(f.env,{NFC_CHECKIN_ENABLED:flag,NFC_CHECKIN_START_JST:start});
+   const policy=(await f.call('/checkin-policy',{device_id:'a'})).body;
+   assert.equal(policy.nfc_enabled,false);
+   assert.equal(policy.qr_allowed,true);
+   assertPaused(await f.call('/checkin-v2',p));
+ }
+ f.env.NFC_CHECKIN_ENABLED='1';
+ f.env.NFC_CHECKIN_START_JST='2027-02-29T09:00:00+09:00';
+ assert.equal((await f.call('/checkin-policy',{device_id:'a'},'2027-03-05T00:00:00Z')).body.nfc_enabled,false);
+ assert.equal(f.points('a'),0);
+ assert.equal(f.sql.prepare('SELECT count(*) AS n FROM nfc_tag_reads').get().n,0);
+});
+test('NFC: both server receipt and scan must reach 11:00 JST; QR stays open',async()=>{
+ const f=fixture(),tag=await enabledTag(f);
+ Object.assign(f.env,{NFC_CHECKIN_ENABLED:'1',NFC_CHECKIN_START_JST:launchJst});
+ const pre=(await f.call('/checkin-policy',{device_id:'a'},beforeLaunch)).body;
+ assert.equal(pre.nfc_enabled,false);
+ assert.equal(pre.qr_allowed,true);
+ // Even within the usual five-minute future tolerance, client time cannot open the gate.
+ assertPaused(await f.call('/checkin-v2',f.payload('a','n',launch,tag),beforeLaunch,feed));
+ assert.equal((await f.call('/checkin-v2',f.payload('b','qr',beforeLaunch),beforeLaunch,feed)).status,200);
+ assert.equal(f.points('b'),1);
+ const open=(await f.call('/checkin-policy',{device_id:'a'},launch)).body;
+ assert.equal(open.nfc_enabled,true);
+ assert.equal(open.qr_allowed,true);
+ const early=await f.call('/checkin-v2',f.payload('a','old',beforeLaunch,tag),launch,feed);
+ assert.equal(early.status,403);
+ assert.equal(early.body.code,'nfc_before_start');
+ assert.equal(f.points('a'),0);
+ assert.equal((await f.call('/checkin-v2',f.payload('a','n',launch,tag),launch,feed)).status,200);
+ assert.equal(f.points('a'),1);
+ assert.equal(f.sql.prepare('SELECT count(*) AS n FROM nfc_tag_reads').get().n,1);
+});
+test('NFC: a later opt-in start is respected independently of the QR cutoff',async()=>{
+ const f=fixture(),tag=await enabledTag(f);
+ Object.assign(f.env,{NFC_CHECKIN_ENABLED:'1',NFC_CHECKIN_START_JST:'2027-02-01T11:00:00+09:00'});
+ const policy=(await f.call('/checkin-policy',{device_id:'a'},cutoff)).body;
+ assert.equal(policy.nfc_enabled,false);
+ assert.equal(policy.qr_allowed,false);
+ assertPaused(await f.call('/checkin-v2',f.payload('a','n',cutoff,tag),cutoff,feed));
+ const opening='2027-02-01T02:00:00Z';
+ assert.equal((await f.call('/checkin-v2',f.payload('a','n2',opening,tag),opening,feed)).status,200);
+ assert.equal(f.points('a'),1);
+});
+test('NFC: manual stop holds even older reads without award, receipt or review; replay and restart are idempotent',async()=>{
+ const f=fixture(),tag=await enabledTag(f), payload=f.payload('a','a1',launch,tag);
+ Object.assign(f.env,{NFC_CHECKIN_ENABLED:'1',NFC_CHECKIN_START_JST:launchJst});
+ assert.equal((await f.call('/checkin-v2',payload,launch,feed)).status,200);
+ f.env.NFC_CHECKIN_ENABLED='0';
+ const later='2026-12-27T03:00:00Z';
+ assert.equal((await f.call('/checkin-policy',{device_id:'b'},later)).body.nfc_enabled,false);
+ assert.equal((await f.call('/checkin-v2',payload,later,feed)).status,200);
+ assert.equal(f.points('a'),1);
+ for(const source of ['ios_reader','ios_background','android_webnfc']){
+   const p=f.payload('b','b1',launch,{...tag,nfc_counter:'000003',nfc_source:source});
+   assertPaused(await f.call('/checkin-v2',p,later,{feedError:true}));
+ }
+ assert.equal(f.points('b'),0);
+ assert.equal(f.sql.prepare('SELECT count(*) AS n FROM checkin_pending_reviews').get().n,0);
+ assert.equal(f.sql.prepare('SELECT count(*) AS n FROM nfc_tag_reads').get().n,1);
+ assert.equal((await f.call('/checkin-v2',f.payload('c','qr',later),later,feed)).status,200);
+ f.env.NFC_CHECKIN_ENABLED='1';
+ const held=f.payload('b','b1',launch,{...tag,nfc_counter:'000003',nfc_source:'android_webnfc'});
+ assert.equal((await f.call('/checkin-v2',held,later,feed)).status,200);
+ assert.equal((await f.call('/checkin-v2',held,later,feed)).status,200);
+ assert.equal(f.points('b'),1);
+ assert.equal(f.sql.prepare('SELECT count(*) AS n FROM nfc_tag_reads').get().n,2);
 });

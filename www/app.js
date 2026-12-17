@@ -122,8 +122,9 @@ async function _getDeviceIdCore() {
     try {
       var result = await window.Capacitor.Plugins.Preferences.get({ key: DEVICE_ID_KEY });
       if (result.value) {
-        localStorage.setItem(DEVICE_ID_KEY, result.value);
-        sessionStorage.setItem(DEVICE_ID_KEY, result.value);
+        // A full WebView store must not replace a valid, native device ID.
+        try { localStorage.setItem(DEVICE_ID_KEY, result.value); } catch (_) {}
+        try { sessionStorage.setItem(DEVICE_ID_KEY, result.value); } catch (_) {}
         return result.value;
       }
     } catch (e) { console.warn('Preferences get failed:', e); }
@@ -185,21 +186,28 @@ function switchPage(page) {
 // ===== 初期化 =====
 document.addEventListener("DOMContentLoaded", async () => {
   DEVICE_ID = await getDeviceIdAsync();
+  // Connect before asking for the feed or registration: a cold NFC launch may be offline.
+  initStampGrid();
+  window.KanatakeVisit?.init(DEVICE_ID, async (payload, afterStore) => {
+    if (currentPage !== "qr") switchPage("qr");
+    await stopVisitQrScanner();
+    return processCheckin(null, payload, afterStore);
+  }, message => {
+    if (currentPage !== "qr") switchPage("qr");
+    const status = document.getElementById("qr-result");
+    status.className = "result-text";
+    status.textContent = message + (window.KanatakeVisit.qrAllowed() ? "QRコードでも受付できます。" : "店舗にご確認ください。");
+  }).catch(() => console.warn("visit initialization failed"));
+  const registration = registerDevice();
   await loadSpotsFeed();
 
-  await registerDevice();
+  await registration;
   document.getElementById("device-id-display").textContent = DEVICE_ID;
 
   if (isNativeApp()) {
     setupNativePushUI();
   }
 
-  initStampGrid();
-  window.KanatakeVisit?.init(DEVICE_ID, async payload => {
-    if (currentPage !== "qr") switchPage("qr");
-    await stopVisitQrScanner();
-    await processCheckin(null, payload);
-  }).catch(e => console.warn("visit initialization failed", e));
   await loadPoints();
   await updateCouponOperationDisplay();
   await loadNotices();
@@ -638,7 +646,9 @@ function applyPointsState(data) {
   return true;
 }
 
+let pointsSequence = 0;
 async function fetchPointsSnapshot() {
+  const sequence = ++pointsSequence;
   const res = await fetch(`${API_BASE}/points`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -646,6 +656,7 @@ async function fetchPointsSnapshot() {
   });
   if (!res.ok) throw new Error("points HTTP " + res.status);
   const data = await res.json();
+  if (sequence !== pointsSequence) throw new Error("superseded points response");
   if (!applyPointsState(data)) throw new Error("invalid points response");
   return data;
 }
@@ -1295,6 +1306,7 @@ async function stopVisitQrScanner() {
   if(reader){try{await reader.stop();}catch{} try{await reader.clear();}catch{}}
 }
 
+document.addEventListener("kanatake:stopqr", stopVisitQrScanner);
 document.getElementById("qr-start-btn").addEventListener("click", async () => {
   if (qrProcessing || qrStarting || currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
   const startBtn = document.getElementById("qr-start-btn");
@@ -1373,40 +1385,6 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
   }
 });
 
-async function getOptionalCheckinLocation() {
-  // GPS取得失敗・拒否・タイムアウトはチェックインを妨げない。
-  if (!navigator.geolocation) return null;
-  return new Promise(function (resolve) {
-    let finished = false;
-    const deadline = setTimeout(function () {
-      if (!finished) { finished = true; resolve(null); }
-    }, 3000);
-    try {
-      navigator.geolocation.getCurrentPosition(function (pos) {
-        if (finished) return;
-        finished = true;
-        clearTimeout(deadline);
-        resolve({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy
-        });
-      }, function () {
-        if (finished) return;
-        finished = true;
-        clearTimeout(deadline);
-        resolve(null);
-      }, { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 });
-    } catch (_) {
-      if (!finished) {
-        finished = true;
-        clearTimeout(deadline);
-        resolve(null);
-      }
-    }
-  });
-}
-
 async function updatePendingCheckinDisplay() {
   const el = document.getElementById("qr-pending-status");
   const details = document.getElementById("qr-pending-details");
@@ -1470,7 +1448,7 @@ async function retryPendingCheckins() {
   await updatePendingCheckinDisplay();
 }
 
-async function processCheckin(qrText, nfcPayload = null) {
+async function processCheckin(qrText, nfcPayload = null, afterStore = null) {
   const resultEl = document.getElementById("qr-result");
   const checkin = window.KanatakeOfflineCheckin;
   if (!checkin) {
@@ -1496,6 +1474,11 @@ async function processCheckin(qrText, nfcPayload = null) {
     return;
   }
 
+  // Acknowledge only after the existing queue persisted the record (or its same-day duplicate).
+  let acknowledged = true;
+  if (afterStore) {
+    try { await afterStore(); } catch (_) { acknowledged = false; }
+  }
   // 先に永続保存してからサーバーに送る。通信切断でも記録を失わない。
   resultEl.className = "result-text loading";
   resultEl.textContent = "⏳ 来店記録を保存しました。ポイント確認中…";
@@ -1533,6 +1516,7 @@ async function processCheckin(qrText, nfcPayload = null) {
     console.warn("check-in sync deferred:", e);
   }
   await updatePendingCheckinDisplay();
+  return acknowledged;
 }
 
 // 通信回復時・アプリ復帰時・再起動時に未送信の来店記録を再送する。
