@@ -108,6 +108,26 @@ class Gates(unittest.TestCase):
                         guard.verify_signed('.', {**app_ent,guard.DOMAIN_KEY:domains},
                                             profile,profile,'1.0.0','1')
 
+    def test_privacy_reason_for_uptime_is_exact_and_links_only(self):
+        category = 'NSPrivacyAccessedAPIType'
+        reasons = 'NSPrivacyAccessedAPITypeReasons'
+        apis = 'NSPrivacyAccessedAPITypes'
+        tracking = 'NSPrivacyTracking'
+        prefs = {category:'NSPrivacyAccessedAPICategoryUserDefaults',reasons:['CA92.1']}
+        boot = {category:'NSPrivacyAccessedAPICategorySystemBootTime',reasons:['35F9.1']}
+        manual = {tracking:False,apis:[prefs]}
+        background = {tracking:False,apis:[prefs,boot]}
+        guard.verify_privacy_manifest(manual)
+        with self.assertRaises(guard.Rejected):
+            guard.verify_privacy_manifest(background)
+        with patch.object(guard,'LINKS',True):
+            guard.verify_privacy_manifest(background)
+            for privacy in (manual, {tracking:True,apis:[prefs,boot]},
+                            {tracking:False,apis:[prefs,{**boot,reasons:['8FFB.1']}]},
+                            {tracking:False,apis:[prefs,{**boot,reasons:['35F9.1','8FFB.1']}]}):
+                with self.subTest(privacy=privacy), self.assertRaises(guard.Rejected):
+                    guard.verify_privacy_manifest(privacy)
+
     def test_no_standard_export_upload_destination_or_untrusted_profile(self):
         for opt in ({'testFlightInternalTestingOnly':False},{'testFlightInternalTestingOnly':'true'},
                     {'destination':'upload'},{'method':'ad-hoc'},{'teamID':'WRONGTEAM0'},

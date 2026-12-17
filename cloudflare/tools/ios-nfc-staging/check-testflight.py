@@ -133,10 +133,17 @@ def verify_assets(app):
     require(PREFS in js and js.index('await prefs.configure') < js.index('prefs?.get') and
             not re.search(r'\.(?:clear|remove|migrate|removeOld)\(',js),
             'The app does not isolate Preferences before touching local storage.')
-    privacy = plist(app / 'PrivacyInfo.xcprivacy')
-    require(privacy.get('NSPrivacyTracking') is False and privacy.get('NSPrivacyAccessedAPITypes') ==
-            [{'NSPrivacyAccessedAPIType':'NSPrivacyAccessedAPICategoryUserDefaults','NSPrivacyAccessedAPITypeReasons':['CA92.1']}],
-            'Expected the bundled Preferences privacy manifest.')
+    verify_privacy_manifest(plist(app / 'PrivacyInfo.xcprivacy'))
+
+
+def verify_privacy_manifest(privacy):
+    reasons = [{'NSPrivacyAccessedAPIType':'NSPrivacyAccessedAPICategoryUserDefaults',
+                'NSPrivacyAccessedAPITypeReasons':['CA92.1']}]
+    if LINKS:
+        reasons.append({'NSPrivacyAccessedAPIType':'NSPrivacyAccessedAPICategorySystemBootTime',
+                        'NSPrivacyAccessedAPITypeReasons':['35F9.1']})
+    require(privacy.get('NSPrivacyTracking') is False and privacy.get('NSPrivacyAccessedAPITypes') == reasons,
+            'Expected the exact bundled privacy reasons for the selected staging target.')
 
 
 def verify_project(root):

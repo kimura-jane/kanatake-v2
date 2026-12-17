@@ -160,9 +160,13 @@ await change(xcode,'/* Begin PBXFileReference section */','/* Begin PBXFileRefer
   ' /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };');
 await change(xcode,'\t\t\t\t504EC3131FED79650016851F /* Info.plist */,','\t\t\t\t504EC3131FED79650016851F /* Info.plist */,\n\t\t\t\t'+privacyRef+' /* PrivacyInfo.xcprivacy */,');
 await change(xcode,'\t\t\t\t504EC30F1FED79650016851F /* Assets.xcassets in Resources */,','\t\t\t\t504EC30F1FED79650016851F /* Assets.xcassets in Resources */,\n\t\t\t\t'+privacyBuild+' /* PrivacyInfo.xcprivacy in Resources */,');
+// The links-only inbox uses systemUptime solely to expire entries on-device.
+const bootTimeReason = links ? '<dict><key>NSPrivacyAccessedAPIType</key>'+
+  '<string>NSPrivacyAccessedAPICategorySystemBootTime</string><key>NSPrivacyAccessedAPITypeReasons</key>'+
+  '<array><string>35F9.1</string></array></dict>' : '';
 await write(app+'/PrivacyInfo.xcprivacy','<?xml version="1.0" encoding="UTF-8"?>\n'+
   '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'+
   '<plist version="1.0"><dict><key>NSPrivacyTracking</key><false/>'+
   '<key>NSPrivacyAccessedAPITypes</key><array><dict><key>NSPrivacyAccessedAPIType</key>'+
   '<string>NSPrivacyAccessedAPICategoryUserDefaults</string>'+
-  '<key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array></dict></array></dict></plist>\n');
+  '<key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array></dict>'+bootTimeReason+'</array></dict></plist>\n');
