@@ -1032,7 +1032,7 @@ function initMap() {
   const iconUrl = ASSETS_BASE ? ASSETS_BASE + "/icon.png" : "icon.png";
 
   const markerIcon = active => {
-    const size = active ? 48 : 36;
+    const size = active ? 48 : 39;
     const picture = make("img");
     picture.src = iconUrl;
     picture.alt = "";
@@ -1075,11 +1075,16 @@ function initMap() {
     if (focusMap && pt && mapInstance) mapInstance.setView(pt, 13, { animate: false });
   }
 
+  list.closest(".spot-list-wrap")?.classList.add("kanatake-map-list-wrap");
   list.replaceChildren();
   spots.forEach((s, i) => {
     const li = make("li"), b = make("button", "kanatake-spot-list-btn");
     b.type = "button";
-    b.append(make("span", "spot-name", s.name));
+    // Put address and extra detail in the open panel, not the one-line list label.
+    const name = s.name.replace(/\s*[（(]([^（）()]*)[）)]\s*$/, (suffix, note) =>
+      /[市区町村].*[0-9０-９]/u.test(note) ? "" : suffix);
+    b.setAttribute("aria-label", [s.name, s.date].filter(Boolean).join("、"));
+    b.append(make("span", "spot-name", name));
     if (s.date) b.append(make("span", "badge", s.date));
     b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", () => show(i, true));
