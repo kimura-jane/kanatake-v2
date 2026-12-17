@@ -16,6 +16,14 @@ NAME = 'かなたけNFC検証'
 
 
 DEDICATED = {'bundle':'com.kanatake.app.nfcstaging', 'preferences':'KanatakeNfcStagingTestFlightV1'}
+LINKS = False
+DOMAIN_KEY = 'com.apple.developer.associated-domains'
+DOMAIN = 'applinks:kimura-jane.github.io'
+PROFILE_PREFIX = '749U79F98B'
+
+
+def expected_app_entitlements():
+    return {TAG:['TAG'], **({DOMAIN_KEY:[DOMAIN]} if LINKS else {})}
 
 
 class Rejected(ValueError):
@@ -75,6 +83,12 @@ def verify_profile(profile):
             'App Store profile does not match the selected Kanatake App ID.')
     require('TAG' in (ent.get(TAG) or []),
             'The App Store profile does not grant NFC Tag Reading. Nothing was exported or uploaded.')
+    if LINKS:
+        require(prefix == [PROFILE_PREFIX],
+                'Associated Domains profile does not match the reviewed staging app identifier.')
+        domains = ent.get(DOMAIN_KEY)
+        require(isinstance(domains, list) and (DOMAIN in domains or '*' in domains),
+                'The dedicated App Store profile does not grant Associated Domains.')
     return ent
 
 
@@ -127,7 +141,7 @@ def verify_project(root):
     pbx = (ios / 'App.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
     require(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;\s]+)\s*;', pbx) == [BUNDLE, BUNDLE],
             'Unexpected native project bundle.')
-    require(plist(app / 'App.entitlements') == {TAG: ['TAG']}, 'Only NFC Tag Reading may be requested.')
+    require(plist(app / 'App.entitlements') == expected_app_entitlements(), 'Unexpected stage app capability.')
     for file in ('AppDelegate.swift','SceneDelegate.swift'):
         text = (app / file).read_text(encoding='utf-8')
         require('registerForRemoteNotifications(' not in text and 'applicationIconBadgeNumber' not in text,
@@ -141,7 +155,8 @@ def verify_signed(app, ent, embedded, expected, version, build):
     verify_profile(embedded)
     require(embedded['UUID'] == expected['UUID'], 'A different profile was embedded.')
     require(ent.get(TAG) == ['TAG'] and ent.get('get-task-allow') is not True and
-            not any(k in ent for k in ('aps-environment','com.apple.developer.associated-domains','com.apple.security.application-groups','com.apple.developer.icloud-container-identifiers')) and
+            (ent.get(DOMAIN_KEY) == [DOMAIN] if LINKS else DOMAIN_KEY not in ent) and
+            not any(k in ent for k in ('aps-environment','com.apple.security.application-groups','com.apple.developer.icloud-container-identifiers')) and
             all(ent.get(k) == trusted.get(k) for k in ('application-identifier','com.apple.developer.team-identifier')),
             'The signed binary has unexpected rights or cannot perform NFC.')
     info = plist(app / 'Info.plist')
@@ -160,7 +175,8 @@ if __name__ == '__main__':
         if action == 'dedicated-next-build' and len(args) == 1:
             print(next_staging_build(json.loads(Path(args[0]).read_text(encoding='utf-8'))))
             sys.exit(0)
-        if action == '--dedicated':
+        if action in ('--dedicated','--dedicated-links'):
+            LINKS = action == '--dedicated-links'
             BUNDLE, PREFS = DEDICATED['bundle'], DEDICATED['preferences']
             action, *args = args
         if action == 'profile':

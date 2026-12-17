@@ -14,7 +14,8 @@ const api = 'https://kanatake-nfc-staging.la-kofu.workers.dev';
 const www = 'https://kanatake-ui.invalid';
 const dir = resolve(process.argv[2]);
 const app = join(dir, 'ios/App/App');
-const dedicated = process.argv[3] === '--testflight-dedicated';
+const links = process.argv[3] === '--testflight-links';
+const dedicated = links || process.argv[3] === '--testflight-dedicated';
 const testflight = dedicated || process.argv[3] === '--testflight';
 const read = path => readFileSync(path,'utf8');
 const cap = JSON.parse(read(join(app,'capacitor.config.json')));
@@ -33,7 +34,15 @@ assert.match(read(join(app,'App.entitlements')), /<string>TAG<\/string>/);
 assert.doesNotMatch(read(join(dir,'ios/App/CapApp-SPM/Package.swift')), /PushNotifications/);
 const swift = read(join(app,'KanatakeNfcPlugin.swift'));
 if(dedicated) {
-  assert.equal(swift,read(fileURLToPath(new URL('./ios-nfc-staging/KanatakeNfcDiagnostic.swift',import.meta.url))));
+  if (links) {
+    assert.match(swift,/activity\.ndefMessagePayload\.records/);
+    assert.match(swift,/record\.typeNameFormat == \.nfcWellKnown/);
+    assert.match(swift,/record\.wellKnownTypeURIPayload\(\)/);
+    assert.match(read(join(app,'AppDelegate.swift')),/KanatakeNfcLinkInbox\.shared\.accept\(userActivity\)/);
+    assert.match(read(join(app,'SceneDelegate.swift')),/connectionOptions\.userActivities/);
+    assert.match(read(join(app,'SceneDelegate.swift')),/KanatakeNfcLinkInbox\.shared\.accept\(userActivity\)/);
+    assert.match(read(join(app,'App.entitlements')),/applinks:kimura-jane\.github\.io/);
+  } else assert.equal(swift,read(fileURLToPath(new URL('./ios-nfc-staging/KanatakeNfcDiagnostic.swift',import.meta.url))));
   const visit = read(join(app,'public/visit-nfc.js'));
   assert.match(visit,/const event=await bridge\(\)\.scan\(\)/);
   assert.doesNotMatch(visit,/addListener\("tagRead"|takePending/);
@@ -93,14 +102,15 @@ try {
     const response = await worker.fetch(new Request(r.url(),{method:r.method(),headers:r.headers(),body:r.postData()??undefined}),env);
     return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
   });
-  await page.addInitScript(({uid,key,testflight,dedicated})=>{
+  await page.addInitScript(({uid,key,testflight,dedicated,links})=>{
     const defaultGroup='CapacitorStorage';
     let group=defaultGroup;
     const qualified = key => 'pref:'+group+':'+key;
     localStorage.setItem('pref:'+defaultGroup+':kanatake_device_id','production-preference');
     localStorage.setItem('pref:'+defaultGroup+':kanatake_stage_device_v1','invalid-invalid-legacy');
     window.testflightPrefAccess = [];
-    let listener;
+    let listener, signal;
+    const inbox=[];
     const read = async () => {
       await new Promise(resolve=>setTimeout(resolve,30));
       const code=window.mockScanError;
@@ -112,10 +122,23 @@ try {
       if(dedicated) return event;
       listener(event);
     };
+    window.deliverBackgroundFixture=(path='/kanatae-app/nfc/staging/')=>{
+      const n=Number(localStorage.getItem('mockCounter'))+1;
+      localStorage.setItem('mockCounter',String(n));
+      inbox.push({id:'fixture-'+n,source:'ios_background',url:'https://kimura-jane.github.io'+path+'#k='+key+'&m='+uid+'x'+n.toString(16).padStart(6,'0')});
+      signal?.();
+    };
+    window.mockBackgroundUnacked=()=>inbox.length;
+    if(links&&localStorage.getItem('mockColdNfc')==='yes'){
+      localStorage.removeItem('mockColdNfc');
+      window.deliverBackgroundFixture();
+    }
     // Simulate only the native bridge, never the business logic or the network.
     window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:name=>name==='KanatakeNfc', Plugins:{
-      KanatakeNfc:{capabilities:async()=>({available:true,background:false}),
-        addListener:async (event,callback)=>{if(event==='tagRead') listener=callback;},
+      KanatakeNfc:{capabilities:async()=>({available:true,background:links}),
+        addListener:async (event,callback)=>{if(event==='tagRead') listener=callback; if(event==='backgroundReadReady')signal=callback;},
+        takeBackgroundRead:async()=>({events:inbox.slice(0,1)}),
+        ackBackgroundRead:async({id})=>{if(inbox[0]?.id===id)inbox.shift();},
         takePending:async()=>({events:[]}),scan:read},
       Preferences:{configure:async({group:name})=>{group=name;},
         get:async({key})=>{if(testflight)window.testflightPrefAccess.push(group);return {value: testflight?localStorage.getItem(qualified(key)):localStorage.getItem('pref:'+key)};},
@@ -123,7 +146,7 @@ try {
     }};
     localStorage.setItem('kanatake_device_id','ignored-production-sentinel');
     localStorage.setItem('kanatake_pending_checkins_v1','untouched');
-  },{uid,key,testflight,dedicated});
+  },{uid,key,testflight,dedicated,links});
   const status = text => page.locator('#status').getByText(text,{exact:true}).waitFor();
   const scans = () => sent.filter(p=>p==='/checkin-v2').length;
   await page.goto(www+'/index.html');
@@ -170,10 +193,22 @@ try {
     db.prepare('UPDATE nfc_tags SET enabled=1 WHERE uid=?').run(uid);
     sent.length=0;
   }
+  if(links) {
+    // An otherwise identical URL/navigation without an NFC bridge result never submits.
+    await page.evaluate(()=>{history.replaceState({},'','/index.html#mock-ordinary-link');window.dispatchEvent(new Event('popstate'));});
+    assert.equal(scans(),0);
+    await page.evaluate(()=>window.deliverBackgroundFixture('/kanatae-app/nfc/'));
+    await page.waitForFunction(()=>window.mockBackgroundUnacked()===0);
+    assert.equal(scans(),0);
+  }
   await page.context().setOffline(true);
-  await page.locator('#nfc-visit-start').click();
+  if(links) await page.evaluate(()=>window.deliverBackgroundFixture());
+  else await page.locator('#nfc-visit-start').click();
   await page.locator('#pending').getByText(/未送信 1件/).waitFor();
-  if(dedicated) await nfcText.getByText('タグを読み取りました',{exact:true}).waitFor();
+  if(links) {
+    await nfcText.getByText('NFC通知からタグを読み取りました',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.mockBackgroundUnacked()),0);
+  } else if(dedicated) await nfcText.getByText('タグを読み取りました',{exact:true}).waitFor();
   assert.equal(scans(),0);
   await page.reload();
   await page.locator('#pending').getByText(/未送信 1件/).waitFor();
@@ -185,6 +220,16 @@ try {
   await status('本日はすでに受付済みです');
   assert.equal(scans(),2);
   assert.equal(await page.locator('#points').innerText(),'1');
+  if(links) {
+    // A new WebView instance receives a cold/native pending event with no in-app scan.
+    await page.evaluate(()=>localStorage.setItem('mockColdNfc','yes'));
+    await page.reload();
+    await nfcText.getByText('NFC通知からタグを読み取りました',{exact:true}).waitFor();
+    assert.equal(scans(),3);
+    assert.equal(await page.locator('#points').innerText(),'1');
+    assert.equal(await page.evaluate(()=>window.mockBackgroundUnacked()),0);
+    assert.equal(await readButton.isVisible(),true);
+  }
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM checkin_logs').get().n,1);
   assert.match(db.prepare('SELECT device_id FROM devices').get().device_id,/^stage-/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('kanatake_pending_checkins_v1')),'untouched');

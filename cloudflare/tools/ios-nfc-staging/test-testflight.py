@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 path = Path(__file__).resolve().with_name('check-testflight.py')
@@ -70,6 +71,21 @@ class Gates(unittest.TestCase):
             for bundle in ('com.kanatake.app','other.app','com.kanatake.app.nfcstaging.suffix'):
                 self.assertNotEqual(verify(bundle).returncode,0)
             self.assertEqual(verify(guard.DEDICATED['bundle']).returncode,0)
+
+    def test_link_capability_requires_nfc_and_the_reviewed_app_identifier(self):
+        with patch.object(guard,'LINKS',True), patch.object(guard,'BUNDLE',guard.DEDICATED['bundle']):
+            ent = {**self.ent,'application-identifier':guard.PROFILE_PREFIX+'.'+guard.BUNDLE,
+                   guard.DOMAIN_KEY:['*']}
+            profile = {**self.profile, 'ApplicationIdentifierPrefix':[guard.PROFILE_PREFIX], 'Entitlements':ent}
+            guard.verify_profile(profile)
+            self.assertEqual(guard.expected_app_entitlements(),{guard.TAG:['TAG'],guard.DOMAIN_KEY:[guard.DOMAIN]})
+            for rights in ({guard.DOMAIN_KEY:[]},{guard.DOMAIN_KEY:['applinks:other.invalid']},
+                           {guard.TAG:[]},{'application-identifier':guard.PROFILE_PREFIX+'.com.kanatake.app'}):
+                with self.subTest(rights=rights), self.assertRaises(guard.Rejected):
+                    guard.verify_profile({**profile,'Entitlements':{**ent,**rights}})
+            with self.assertRaises(guard.Rejected):
+                guard.verify_profile({**profile,'ApplicationIdentifierPrefix':['TESTTEAM01'],
+                    'Entitlements':{**ent,'application-identifier':'TESTTEAM01.'+guard.BUNDLE}})
 
     def test_no_standard_export_upload_destination_or_untrusted_profile(self):
         for opt in ({'testFlightInternalTestingOnly':False},{'testFlightInternalTestingOnly':'true'},

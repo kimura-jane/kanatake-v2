@@ -232,3 +232,33 @@ workflows:
         auth: integration
         submit_to_testflight: false
         submit_to_app_store: false
+
+  nfc-ios-staging-background-testflight:
+    name: NFC background pilot - TestFlight Internal Only
+    max_build_duration: 35
+    instance_type: mac_mini_m2
+    when:
+      condition: env.CM_BRANCH == "dot/nfc-ios-background-link"
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      node: v24.0.0
+      xcode: 27.2
+      groups:
+        - kanatake_nfc_staging_testflight
+      ios_signing:
+        provisioning_profiles:
+          - profile: kanatake_nfc_staging_testflight_links
+            environment_variable: NFC_STAGE_LINKS_PROFILE_PATH
+        certificates:
+          - distribution_cert
+    scripts:
+      - name: Verify the staging Associated Domains capability and export the internal build
+        script: bash cloudflare/tools/ios-nfc-staging/codemagic-testflight.sh --dedicated-links
+    artifacts:
+      - .kanatake-nfc-internal-artifacts/kanatake-nfc-internal-testflight.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false

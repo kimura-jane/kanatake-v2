@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dedicated = process.argv.length === 4 && process.argv[3] === '--dedicated';
-const approval = dedicated ? 'NFC_STAGE_TESTFLIGHT_APPROVED' : 'NFC_TESTFLIGHT_APPROVED';
+const links = process.argv.length === 4 && process.argv[3] === '--dedicated-links';
+const dedicated = links || (process.argv.length === 4 && process.argv[3] === '--dedicated');
+const approval = links ? 'NFC_STAGE_LINKS_APPROVED' : dedicated ? 'NFC_STAGE_TESTFLIGHT_APPROVED' : 'NFC_TESTFLIGHT_APPROVED';
 if ((!dedicated && process.argv.length !== 3) || process.env[approval] !== 'true')
   throw Error('The selected internal TestFlight opt-in is required.');
 const out = resolve(process.argv[2]);
@@ -72,6 +73,83 @@ if (dedicated) {
     '    });',
     '    const raw = JSON.stringify(state);'
   ].join('\n'));
+}
+if (links) {
+  const overlay = new URL('./ios-nfc-staging/', import.meta.url);
+  const appPath = '/kanatae-app/nfc/staging/';
+  const sendReady = [
+    '    override func load() {',
+    '        NotificationCenter.default.addObserver(self, selector: #selector(backgroundReadAvailable(_:)),',
+    '            name: KanatakeNfcLinkInbox.didReceive, object: nil)',
+    '    }',
+    '',
+    '    deinit { NotificationCenter.default.removeObserver(self) }',
+    '',
+    '    @objc private func backgroundReadAvailable(_ notification: Notification) {',
+    '        notifyListeners("backgroundReadReady", data: [:])',
+    '    }',
+    '',
+    '    @objc func takeBackgroundRead(_ call: CAPPluginCall) {',
+    '        DispatchQueue.main.async {',
+    '            call.resolve(["events": KanatakeNfcLinkInbox.shared.peek()])',
+    '        }',
+    '    }',
+    '',
+    '    @objc func ackBackgroundRead(_ call: CAPPluginCall) {',
+    '        DispatchQueue.main.async {',
+    '            if let id = call.getString("id") { KanatakeNfcLinkInbox.shared.acknowledge(id) }',
+    '            call.resolve()',
+    '        }',
+    '    }',
+    ''
+  ].join('\n');
+  const native = app+'/KanatakeNfcPlugin.swift';
+  await change(native,'CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise)',[
+    'CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise),',
+    '        CAPPluginMethod(name: "takeBackgroundRead", returnType: CAPPluginReturnPromise),',
+    '        CAPPluginMethod(name: "ackBackgroundRead", returnType: CAPPluginReturnPromise)'
+  ].join('\n'));
+  await change(native,'    @objc func capabilities(_ call: CAPPluginCall) {',sendReady+'\n    @objc func capabilities(_ call: CAPPluginCall) {');
+  await change(native,'"background": false','"background": true');
+  await change(native,'["/kanatae-app/nfc/", "/kanatae-app/nfc"].contains',JSON.stringify(['/kanatae-app/nfc/', '/kanatae-app/nfc',appPath])+'.contains');
+  await change(native,'urlParts.percentEncodedPath = "/kanatae-app/nfc/"',
+    'if urlParts.percentEncodedPath == "/kanatae-app/nfc" { urlParts.percentEncodedPath = "/kanatae-app/nfc/" }');
+  await write(native,(await read(native))+'\n'+await readFile(new URL('KanatakeNfcLinkInbox.swift',overlay),'utf8'));
+  await change(app+'/AppDelegate.swift',
+    'return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)',
+    'return KanatakeNfcLinkInbox.shared.accept(userActivity)');
+  await change(app+'/SceneDelegate.swift',
+    '        window = UIWindow(windowScene: windowScene)',
+    '        for activity in connectionOptions.userActivities { KanatakeNfcLinkInbox.shared.accept(activity) }\n        window = UIWindow(windowScene: windowScene)');
+  // The isolated app does not have other incoming URL features. Do not dispatch raw
+  // launch/continue URLs to JS or let navigation itself trigger the NFC pipeline.
+  await change(app+'/SceneDelegate.swift','        SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)\n','');
+  await change(app+'/SceneDelegate.swift','        SceneDelegateProxy.shared.scene(scene, continue: userActivity)',
+    '        KanatakeNfcLinkInbox.shared.accept(userActivity)');
+  await change(app+'/App.entitlements','</dict>',
+    '\t<key>com.apple.developer.associated-domains</key>\n\t<array><string>applinks:kimura-jane.github.io</string></array>\n</dict>');
+  const visit = 'www/visit-nfc.js';
+  await change(visit,'if(url.origin!==LINK_ORIGIN||url.pathname!==LINK_PATH||url.username||url.password||url.search)return null;',[
+    'const isBackground=source==="ios_background";',
+    '  const pathAllowed=isBackground?url.pathname==="'+appPath+'":(url.pathname===LINK_PATH||url.pathname==="'+appPath+'");',
+    '  if(url.origin!==LINK_ORIGIN||!pathAllowed||url.username||url.password||url.search)return null;'
+  ].join('\n'));
+  await change(visit,'try{await onRead(payload);}finally{busy=false;}','try{return await onRead(payload);}finally{busy=false;}');
+  await change(visit,'async function scan(){',(await readFile(new URL('nfc-background-handler.js',overlay),'utf8'))+'async function scan(){');
+  await change(visit,'button.disabled=false;','button.disabled=false;\n      void drainBackgroundReads();');
+  await change(visit,'nativeAvailable=cap.available===true;nativeBackground=cap.background===true;',
+    'nativeAvailable=cap.available===true;nativeBackground=cap.background===true;\n      if(nativeAvailable&&nativeBackground)await bridge().addListener("backgroundReadReady",()=>{void drainBackgroundReads();});');
+  await change(visit,'render();autoScan();}', 'render();autoScan();void drainBackgroundReads();}');
+  await change(visit,'function enter(){active=true;render();refresh();autoScan();}',
+    'function enter(){active=true;el("nfc-visit-start").dataset.fallback="true";render();refresh();autoScan();void drainBackgroundReads();}');
+  const stageScript='www/stage.js';
+  await change(stageScript,'  async function sync(scan) {\n    try {','  async function sync(scan) {\n    let stored=false;\n    try {');
+  await change(stageScript,"if (scan.nfc_source !== 'ios_reader') return;", "if (!['ios_reader','ios_background'].includes(scan.nfc_source)) return false;");
+  await change(stageScript,'await queue.enqueue({...scan, device_id:id});','await queue.enqueue({...scan, device_id:id});\n        stored=true;');
+  await change(stageScript,"      message('テスト受付を確認できません。未送信の件数を確認し、再接続してください');\n    }",
+    "      message('テスト受付を確認できません。未送信の件数を確認し、再接続してください');\n    }\n    return stored;");
+  await change('www/index.html','お店のポイントは増えません',
+    'お店のポイントは増えません<br>対応iPhoneでは、タグをかざして表示されるNFC通知をタップ');
 }
 // Declare the app's own use of its local Preferences; add the resource only to this scratch project.
 const privacyRef='E07E2EC60000000000000001';

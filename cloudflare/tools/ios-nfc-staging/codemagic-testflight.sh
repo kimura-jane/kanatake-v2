@@ -3,8 +3,13 @@ set -euo pipefail
 umask 077
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 dedicated=0
+links=0
 branch='dot/nfc-ios-testflight'
-if [[ "$#" == 1 && "$1" == --dedicated ]]; then
+if [[ "$#" == 1 && "$1" == --dedicated-links ]]; then
+  dedicated=1
+  links=1
+  branch='dot/nfc-ios-background-link'
+elif [[ "$#" == 1 && "$1" == --dedicated ]]; then
   dedicated=1
   branch='dot/nfc-ios-staging-testflight'
 elif [[ "$#" != 0 ]]; then
@@ -15,7 +20,12 @@ fi
    "${CM_TRIGGER_SOURCE:-}" == api &&
    "${CM_PULL_REQUEST:-false}" == false && -z "${CM_TAG:-}" ]] ||
   fail 'Manually select the isolated internal TestFlight branch and workflow.'
-if [[ "$dedicated" == 1 ]]; then
+if [[ "$links" == 1 ]]; then
+  approved="${NFC_STAGE_LINKS_APPROVED:-}"
+  groups_checked="${NFC_STAGE_TESTFLIGHT_AUTO_GROUPS_CHECKED:-}"
+  profile="${NFC_STAGE_LINKS_PROFILE_PATH:-}"
+  version='1.0.0'
+elif [[ "$dedicated" == 1 ]]; then
   approved="${NFC_STAGE_TESTFLIGHT_APPROVED:-}"
   groups_checked="${NFC_STAGE_TESTFLIGHT_AUTO_GROUPS_CHECKED:-}"
   profile="${NFC_STAGE_TESTFLIGHT_PROFILE_PATH:-}"
@@ -42,7 +52,9 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/kanatake-nfc-tf.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 tools="$root/cloudflare/tools/ios-nfc-staging"
 guard() {
-  if [[ "$dedicated" == 1 ]]; then
+  if [[ "$links" == 1 ]]; then
+    python3 "$tools/check-testflight.py" --dedicated-links "$@"
+  elif [[ "$dedicated" == 1 ]]; then
     python3 "$tools/check-testflight.py" --dedicated "$@"
   else
     python3 "$tools/check-testflight.py" "$@"
@@ -67,13 +79,15 @@ else
   [[ "$latest" =~ ^(0|[1-9][0-9]{0,14})$ ]] || fail 'Unexpected build number returned by App Store Connect.'
   build="$((latest + 1))"
 fi
-if [[ "$dedicated" == 1 ]]; then
+if [[ "$links" == 1 ]]; then
+  node cloudflare/tools/prepare-nfc-ios-testflight.mjs "$app" --dedicated-links
+elif [[ "$dedicated" == 1 ]]; then
   node cloudflare/tools/prepare-nfc-ios-testflight.mjs "$app" --dedicated
 else
   node cloudflare/tools/prepare-nfc-ios-testflight.mjs "$app"
 fi
 (
-  unset NFC_TESTFLIGHT_PROFILE_PATH NFC_STAGE_TESTFLIGHT_PROFILE_PATH APP_STORE_CONNECT_PRIVATE_KEY APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID
+  unset NFC_TESTFLIGHT_PROFILE_PATH NFC_STAGE_TESTFLIGHT_PROFILE_PATH NFC_STAGE_LINKS_PROFILE_PATH APP_STORE_CONNECT_PRIVATE_KEY APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID
   cd "$app"
   npm install --ignore-scripts --no-fund --no-audit
   ./node_modules/.bin/cap sync ios

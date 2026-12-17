@@ -69,3 +69,12 @@ node cloudflare/tools/verify-nfc-ios-staging.mjs "$OUT"
 - 「タグを読み取りました」は物理読み取りの結果で、「このタグはテスト受付の対象外です」はサーバーの結果です。停止中のタグで前者のあとに後者が出て0ptなら、読取りと停止判定は正常です。物理読取りの調査中はタグを有効にしたり書き直したりしません。
 - NFCのシートが閉じたら、「タグを読み取る」の下のコードだけを報告します。例：`NFC06` は接続、`NFC07` はNDEF読取り、`NFC08` はURIレコード、`NFC09` はリンク先、`NFC10` はフラグメントの書式、`NFC11` はUID不一致。タグのURL・鍵・UIDは報告に含めません。
 - この読み取りはアプリを開いてボタンから行います。SafariのURL表示は別経路で、その404だけではアプリ内の読取り失敗を示しません。
+
+## Universal Link / NFC通知だけの追加検証（別ブランチ）
+
+- iPhone XS以降の対応端末は、タグをかざしたあと **iOSが出した通知をタップ** する必要があります。アプリが開いている場合も無操作では加算されません。通知が出ないとき用に従来の読取ボタンを残します。
+- `dot/nfc-ios-background-link` の **NFC background pilot - TestFlight Internal Only** のみ。検証用App IDに Associated Domains と NFC Tag Reading の両方があるApp Store Connectプロファイルを、新規の参照名 `kanatake_nfc_staging_testflight_links` で登録します。本番App IDは変更しません。専用グループの `NFC_STAGE_LINKS_APPROVED=true` と従来の自動配布確認が揃うまで配布できません。
+- 共有ドメインの `/.well-known/apple-app-site-association` に、`staging-apple-app-site-association.json` の正確なパス/アプリ1件を追加する方式です。サイトの既存項目があれば消さず、HTTPS・200・JSON・リダイレクトなしを確認します。このJSONは控えで、ここから公開されません。タグも既存のものをそのまま書き換えず、実機用検証タグを別途確認してから `/kanatae-app/nfc/staging/` を使います。
+- URLをブラウザやメッセージから開くテストは、アプリが開いても受付も加算もしないこと。物理タグからiOSのNFC通知が来た場合のみ、停止中タグで0pt→有効な別検証で1pt→同日重複なしを、アプリ終了時・起動中・通信なしで確認します。NFC通知には独立したハードウェアUIDがなく、通常のリンクは拒否できますが、NTAG21xの物理的な真正性を証明しません。署名後の実機確認と本番の既存ポイント維持テストは別です。
+
+[Appleの背景NFC](https://developer.apple.com/documentation/CoreNFC/adding-support-for-background-tag-reading) / [Associated Domains](https://developer.apple.com/documentation/Xcode/supporting-associated-domains)
