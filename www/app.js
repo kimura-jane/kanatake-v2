@@ -196,6 +196,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     const status = document.getElementById("qr-result");
     status.className = "result-text";
     status.textContent = message + (window.KanatakeVisit.qrAllowed() ? "QRコードでも受付できます。" : "店舗にご確認ください。");
+  }, async () => {
+    if (qrStarting || qrProcessing) return false;
+    await stopVisitQrScanner();
+    return !qrStarting && !qrProcessing;
   }).catch(() => console.warn("visit initialization failed"));
   const registration = registerDevice();
   await loadSpotsFeed();

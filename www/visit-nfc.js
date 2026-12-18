@@ -5,9 +5,9 @@ const API="https://kanatake-api.la-kofu.workers.dev";
 const LINK_ORIGIN="https://kimura-jane.github.io", LINK_PATH="/kanatae-app/nfc/";
 const el=id=>document.getElementById(id);
 let policy=null, device="", reader=null, controller=null, starting=false, scanning=false, busy=false, active=false, generation=0, policySeq=0, nativeAvailable=false, nativeBackground=false;
-let onRead=null, onUnavailable=null;
+let onRead=null, onUnavailable=null, beforeManualScan=null;
 let draining=false, drainRequested=false, manualOpen=false;
-let nativeAttempted=false, nativeRetry=false, nativeTask=null, nativeEpoch=0;
+let nativeAttempted=false, nativeTask=null, nativeEpoch=0;
 // The server decides when migration is ready; without a policy QR stays available.
 function qrAllowed(){return policy?.qr_exception===true || policy?.qr_allowed!==false;}
 function nfcEnabled(){return policy?.nfc_enabled===true;}
@@ -30,7 +30,7 @@ function render(){
   el("qr-visit-panel").hidden=!allowed;
   el("qr-transition-note").hidden=!(allowed && nfcEnabled() && policy?.qr_exception!==true);
   el("nfc-visit-panel").hidden=!nfc;
-  el("nfc-visit-start").hidden=!nfc||scanning||(nativeAvailable&&(!nativeRetry||manualOpen));
+  el("nfc-visit-start").hidden=!nfc||starting||scanning||manualOpen;
   el("visit-policy-message").textContent=!allowed&&!nfc?"NFC受付には対応端末と最新版のアプリが必要です。QR利用については店舗へご確認ください。":"";
 }
 function stop(){
@@ -77,7 +77,7 @@ async function scan(){
   if(nativeAvailable){
     const button=el("nfc-visit-start"), message=el("nfc-visit-message");
     const stamp=nativeEpoch;
-    nativeAttempted=true;nativeRetry=false;manualOpen=true;
+    nativeAttempted=true;manualOpen=true;
     button.disabled=true;render();
     message.textContent="iPhoneの上部をお店のタグに近づけてください";
     try{
@@ -87,7 +87,6 @@ async function scan(){
       // Keep a completed native read even if visibility changed during delivery.
       const payload=event?.source==="ios_reader"&&parseTagUrl(event.url,event.uid||"","ios_reader");
       if(!payload){
-        nativeRetry=true;
         message.textContent="お店のタグをもう一度読み取ってください";
         return;
       }
@@ -95,7 +94,6 @@ async function scan(){
       await dispatch(payload);
     }catch(error){
       if(stamp!==nativeEpoch||!active||!nfcEnabled())return;
-      nativeRetry=true;
       message.textContent=error?.code==="NFC02"?"読み取りをキャンセルしました":"タグを1枚だけ近づけて、もう一度お試しください";
     }finally{
       button.disabled=false;
@@ -130,7 +128,7 @@ async function scan(){
   }finally{if(myGeneration===generation){starting=false;render();}}
 }
 async function prepareQr(){
-  nativeAttempted=true;nativeRetry=false;nativeEpoch++;
+  nativeAttempted=true;nativeEpoch++;
   const task=nativeTask;
   if(task){
     try{await bridge().cancelScan();}catch{}
@@ -176,15 +174,14 @@ async function refresh(){
     }
   }
 }
-async function init(id,callback,unavailable){
+async function init(id,callback,unavailable,prepareManualScan){
   if(!id)return;
-  device=id;onRead=callback;onUnavailable=unavailable;policy=cachedPolicy();
+  device=id;onRead=callback;onUnavailable=unavailable;beforeManualScan=prepareManualScan;policy=cachedPolicy();
   try{
     if(window.Capacitor?.isNativePlatform?.()&&window.Capacitor?.isPluginAvailable?.("KanatakeNfc")){
       const cap=await bridge().capabilities();
       nativeAvailable=cap.available===true;nativeBackground=cap.background===true;
       if(nativeAvailable&&nativeBackground){
-        el("nfc-visit-start").textContent="もう一度読み取る";
         el("nfc-visit-message").textContent="iPhoneの上部をお店のタグに近づけてください";
         await bridge().addListener("backgroundReadReady",()=>{
           if(manualOpen && !busy){
@@ -200,11 +197,14 @@ async function init(id,callback,unavailable){
   render();await refresh();
 }
 function enter(){
-  if(!active){nativeAttempted=busy;nativeRetry=false;}
+  if(!active){nativeAttempted=busy;}
   active=true;render();void refresh();
 }
 function leave(){active=false;void prepareQr();stop();}
-el("nfc-visit-start").addEventListener("click",scan);
+el("nfc-visit-start").addEventListener("click",async()=>{
+  if(beforeManualScan && !await beforeManualScan())return;
+  await scan();
+});
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){stop();return;}
   if(active||nativeBackground){void refresh();}
