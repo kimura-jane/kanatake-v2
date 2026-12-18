@@ -1029,10 +1029,10 @@ function initMap() {
   const groups = new Map();
   const rows = [];
   let selected = -1;
-  const iconUrl = ASSETS_BASE ? ASSETS_BASE + "/icon.png" : "icon.png";
+  const iconUrl = ASSETS_BASE ? ASSETS_BASE + "/map-mascot.svg" : "map-mascot.svg";
 
   const markerIcon = active => {
-    const size = active ? 48 : 39;
+    const size = active ? 48 : 44;
     const picture = make("img");
     picture.src = iconUrl;
     picture.alt = "";
@@ -1414,9 +1414,11 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
   resultEl.textContent = "";
   qrStarting = true;
   startBtn.disabled = true;
+  await window.KanatakeVisit?.prepareQr();
 
   let reader = null;
   try {
+    if (currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
     if (!window.Html5Qrcode) {
       throw new Error("QRスキャナーの読み込みに失敗しました");
     }

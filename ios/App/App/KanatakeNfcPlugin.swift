@@ -15,6 +15,7 @@ final class KanatakeNfcPlugin: CAPPlugin, CAPBridgedPlugin, NFCTagReaderSessionD
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "capabilities", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelScan", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeBackgroundRead", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ackBackgroundRead", returnType: CAPPluginReturnPromise)
     ]
@@ -89,6 +90,16 @@ final class KanatakeNfcPlugin: CAPPlugin, CAPBridgedPlugin, NFCTagReaderSessionD
             self.readingTag = false
             session.alertMessage = "お店のNFCタグにiPhoneの上部を近づけてください"
             session.begin()
+        }
+    }
+
+    @objc func cancelScan(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            if let self, let session = self.reader, self.outcome == nil {
+                self.outcome = .failed(.cancelled)
+                session.invalidate()
+            }
+            call.resolve()
         }
     }
 

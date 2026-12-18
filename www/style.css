@@ -1245,7 +1245,8 @@ html, body {
 #map.home-map { background: #eeeede; }
 #map .kanatake-basemap { filter: saturate(.72) sepia(.07); }
 #map .kanatake-map-pin { box-sizing: border-box; display: grid; place-items: center; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; }
-#map .kanatake-map-pin img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#map .kanatake-map-pin img { display: block; width: 40px; height: 40px; object-fit: contain; pointer-events: none; }
+#map .kanatake-map-pin.is-selected img { width: 46px; height: 46px; }
 #map .kanatake-map-pin:focus-visible { outline: 3px solid #553c2c; outline-offset: 2px; }
 .kanatake-map-overview { min-height: 40px; padding: 0 10px; color: #513b2d; background: #fffdf5; border: 1px solid #d3c9ae; border-radius: 9px; font: inherit; font-size: .83rem; cursor: pointer; }
 .kanatake-map-status { margin: 8px 0; color: inherit; font-size: .86rem; }
