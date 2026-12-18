@@ -83,7 +83,8 @@ async function scan(){
     try{
       nativeTask=Promise.resolve(bridge().scan());
       const event=await nativeTask;
-      if(stamp!==nativeEpoch||document.hidden||!active||!nfcEnabled())return;
+      if(stamp!==nativeEpoch||!active||!nfcEnabled())return;
+      // Keep a completed native read even if visibility changed during delivery.
       const payload=event?.source==="ios_reader"&&parseTagUrl(event.url,event.uid||"","ios_reader");
       if(!payload){
         nativeRetry=true;
@@ -99,7 +100,9 @@ async function scan(){
     }finally{
       button.disabled=false;
       manualOpen=false;nativeTask=null;render();
-      void drainBackgroundReads();
+      await drainBackgroundReads();
+      // Re-entry may have finished its policy refresh during cancellation.
+      if(stamp!==nativeEpoch && active && !nativeAttempted)void autoScan();
     }
     return;
   }
@@ -184,7 +187,10 @@ async function init(id,callback,unavailable){
         el("nfc-visit-start").textContent="もう一度読み取る";
         el("nfc-visit-message").textContent="iPhoneの上部をお店のタグに近づけてください";
         await bridge().addListener("backgroundReadReady",()=>{
-          if(nfcEnabled())void drainBackgroundReads();
+          if(manualOpen && !busy){
+            // Invalidation completes asynchronously. The scan finally block drains the inbox.
+            void prepareQr();
+          }else if(nfcEnabled())void drainBackgroundReads();
           else void refresh();
         });
         void drainBackgroundReads();
