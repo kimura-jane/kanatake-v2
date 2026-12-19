@@ -91,7 +91,13 @@
   }
 
   function serialized(task) {
-    const work = storageLock.then(task, task);
+    const run = () => {
+      if (navigator.locks?.request && !preferences()) {
+        return navigator.locks.request(STORAGE_KEY, () => { savedState = null; return task(); });
+      }
+      return task();
+    };
+    const work = storageLock.then(run, run);
     storageLock = work.catch(function () {});
     return work;
   }
@@ -131,7 +137,11 @@
       const day = dateInJst(now);
       const existing = state.records.find(function (item) {
         return item.device_id === input.device_id &&
-          item.scanned_date_jst === day && (item.status === "pending" || item.status === "review") && (item.checkin_method || "qr") === method;
+          item.scanned_date_jst === day && item.status === "pending" &&
+          ((method === "qr" && (item.checkin_method || "qr") === "qr") ||
+           (method === "nfc" && item.checkin_method === "nfc" &&
+            item.nfc_source === input.nfc_source && item.nfc_uid === input.nfc_uid &&
+            item.nfc_token === input.nfc_token && item.nfc_counter === input.nfc_counter));
       });
       if (existing) return { record: Object.assign({}, existing), duplicate: true };
       if (state.records.filter(function (item) { return item.status === "pending" || item.status === "review"; }).length >= MAX_PENDING_RECORDS) {
@@ -183,7 +193,9 @@
         }),
         signal: controller ? controller.signal : undefined
       });
-      const data = await res.json().catch(function () { return {}; });
+      const data = await res.json().catch(function () { return null; });
+      if (!data || typeof data !== "object" || Array.isArray(data)) return { status: "pending" };
+      if (res.ok && data.ok !== true && data.code !== "checkin_pending_review") return { status: "pending" };
       // NFC-only pause: keep this request intact, but let later QR records sync.
       if (record.checkin_method === "nfc" && res.status === 503 &&
           data.code === "nfc_not_enabled" && data.retryable === true) {
@@ -192,9 +204,10 @@
       if ((res.status === 202 || res.status === 403) && data.code === "checkin_pending_review") {
         return { status: "review", error: String(data.error || "店舗で確認中です") };
       }
-      if (res.ok && data.ok === true) {
+      if (res.ok && data.ok === true && Number.isSafeInteger(data.current_points) && data.current_points >= 0) {
         return { status: "confirmed", points: data.current_points };
       }
+      if (res.ok && data.ok === true) return { status: "pending" };
       if (res.status === 409 && data.error === "already checked in today") {
         return { status: "already", points: data.current_points };
       }

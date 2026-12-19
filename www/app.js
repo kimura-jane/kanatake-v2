@@ -1944,7 +1944,8 @@ function escapeHtml(str) {
 function formatDate(str) {
   if (!str) return "";
   try {
-    const d = new Date(str);
-    return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(str) ? str.replace(" ", "T") + "Z" : str;
+    const d = new Date(normalized);
+    return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat("ja-JP", {timeZone:"Asia/Tokyo",year:"numeric",month:"numeric",day:"numeric"}).format(d) : str;
   } catch (e) { return str; }
 }

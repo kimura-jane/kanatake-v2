@@ -9,7 +9,7 @@ let onRead=null, onUnavailable=null, beforeManualScan=null, onBackgroundOpen=nul
 let draining=false, drainRequested=false, manualOpen=false;
 let nativeAttempted=false, nativeTask=null, nativeEpoch=0;
 // The server decides when migration is ready; without a policy QR stays available.
-function qrAllowed(){return policy?.qr_exception===true || policy?.qr_allowed!==false;}
+function qrAllowed(){return policy?.qr_allowed!==false || policy?.qr_exception===true;}
 function nfcEnabled(){return policy?.nfc_enabled===true;}
 function supportsWebNfc(){return typeof window.NDEFReader==="function" && window.isSecureContext;}
 function bridge(){return window.Capacitor?.Plugins?.KanatakeNfc;}
@@ -28,10 +28,11 @@ function render(){
   const allowed=qrAllowed(), nfc=nfcEnabled()&&(nativeAvailable||supportsWebNfc())&&!(policy?.qr_exception&&!nativeAvailable&&!supportsWebNfc());
   if(!allowed&&!el("qr-visit-panel").hidden)document.dispatchEvent(new Event("kanatake:stopqr"));
   el("qr-visit-panel").hidden=!allowed;
-  el("qr-transition-note").hidden=!(allowed && nfcEnabled() && policy?.qr_exception!==true);
+  el("qr-transition-note").hidden=!allowed;
+  el("qr-transition-note").textContent=policy?.qr_exception===true?"この端末はQRコードでの来店受付が許可されています。":Date.parse(policy?.server_time)>=Date.parse("2027-03-01T00:00:00+09:00")?"現在はQRコードでも受付できます。":"QRコードでの来店受付は2027年2月28日までです。3月1日からはNFCタグで受付します。";
   el("nfc-visit-panel").hidden=!nfc;
   el("nfc-visit-start").hidden=!nfc||starting||scanning||manualOpen;
-  el("visit-policy-message").textContent=!allowed&&!nfc?"NFC受付には対応端末と最新版のアプリが必要です。QR利用については店舗へご確認ください。":"";
+  el("visit-policy-message").textContent=!allowed&&!nfc?"NFC受付には対応端末と最新版のアプリが必要です。QR受付の許可については下記の連絡先へご相談ください。":"";
 }
 function stop(){
   generation++;controller?.abort();controller=null;reader=null;starting=false;scanning=false;
@@ -66,6 +67,7 @@ async function drainBackgroundReads(policyChecked=false){
 }
 async function scan(){
   if(starting||scanning||!active||!nfcEnabled()||busy||manualOpen)return;
+  const result=el("qr-result");if(result){result.textContent="";result.className="result-text";}
   if(nativeAvailable){
     const button=el("nfc-visit-start"), message=el("nfc-visit-message");
     const stamp=nativeEpoch;
