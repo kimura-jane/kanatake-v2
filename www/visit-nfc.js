@@ -5,7 +5,7 @@ const API="https://kanatake-api.la-kofu.workers.dev";
 const LINK_ORIGIN="https://kimura-jane.github.io", LINK_PATH="/kanatae-app/nfc/";
 const el=id=>document.getElementById(id);
 let policy=null, device="", reader=null, controller=null, starting=false, scanning=false, busy=false, active=false, generation=0, policySeq=0, nativeAvailable=false, nativeBackground=false;
-let onRead=null, onUnavailable=null, beforeManualScan=null;
+let onRead=null, onUnavailable=null, beforeManualScan=null, onBackgroundOpen=null;
 let draining=false, drainRequested=false, manualOpen=false;
 let nativeAttempted=false, nativeTask=null, nativeEpoch=0;
 // The server decides when migration is ready; without a policy QR stays available.
@@ -42,8 +42,7 @@ async function dispatch(payload,afterStore){
   busy=true;
   try{return await onRead(payload,afterStore);}finally{busy=false;}
 }
-// Receive only a CoreNFC activity queued by the native bridge. Never read window.location.
-// An OS notification can launch onto any tab. Keep the receipt until locally persisted.
+// A background NFC notification can open Visit. Only a foreground scan creates an award request.
 async function drainBackgroundReads(policyChecked=false){
   if(!nativeAvailable||!nativeBackground||document.hidden||manualOpen||(!policyChecked&&!nfcEnabled()))return;
   if(draining){drainRequested=true;return;}
@@ -53,20 +52,13 @@ async function drainBackgroundReads(policyChecked=false){
       if(document.hidden||manualOpen||busy)break;
       const event=(await bridge().takeBackgroundRead())?.events?.[0];
       if(!event||typeof event.id!=="string"||!event.id)break;
-      const acknowledge=()=>bridge().ackBackgroundRead({id:event.id});
-      const payload=event.source==="ios_background"&&parseTagUrl(event.url,"","ios_background");
-      if(!payload){await acknowledge();continue;}
-      if(!nfcEnabled()){
-        // A first-time offline launch has no approved policy. Never silently show Home
-        // or send a token to an API that has not enabled NFC. Keep the native TTL.
-        onUnavailable?.(policy?.nfc_enabled===false?"NFC受付は現在停止中です。":"初回のNFC受付には通信が必要です。");
-        break;
-      }
-      const saved=await dispatch({...payload,nfc_event_id:event.id,nfc_received_at:event.receivedAt},acknowledge);
-      if(!saved)break;
+      await bridge().ackBackgroundRead({id:event.id});
+      if(event.source!=="ios_background"||!parseTagUrl(event.url,"","ios_background"))continue;
+      if(nfcEnabled())onBackgroundOpen?.();
+      else onUnavailable?.(policy?.nfc_enabled===false?"NFC受付は現在停止中です。":"初回のNFC受付には通信が必要です。");
     }
   }catch{
-    // No payloads in logs; a later foreground event can retry an unacknowledged receipt.
+    // Avoid logging tag payloads.
   }finally{
     draining=false;
     if(drainRequested){drainRequested=false;void drainBackgroundReads();}
@@ -174,9 +166,9 @@ async function refresh(){
     }
   }
 }
-async function init(id,callback,unavailable,prepareManualScan){
+async function init(id,callback,unavailable,prepareManualScan,openFromNotification){
   if(!id)return;
-  device=id;onRead=callback;onUnavailable=unavailable;beforeManualScan=prepareManualScan;policy=cachedPolicy();
+  device=id;onRead=callback;onUnavailable=unavailable;beforeManualScan=prepareManualScan;onBackgroundOpen=openFromNotification;policy=cachedPolicy();
   try{
     if(window.Capacitor?.isNativePlatform?.()&&window.Capacitor?.isPluginAvailable?.("KanatakeNfc")){
       const cap=await bridge().capabilities();
@@ -184,10 +176,7 @@ async function init(id,callback,unavailable,prepareManualScan){
       if(nativeAvailable&&nativeBackground){
         el("nfc-visit-message").textContent="iPhoneの上部をお店のタグに近づけてください";
         await bridge().addListener("backgroundReadReady",()=>{
-          if(manualOpen && !busy){
-            // Invalidation completes asynchronously. The scan finally block drains the inbox.
-            void prepareQr();
-          }else if(nfcEnabled())void drainBackgroundReads();
+          if(nfcEnabled())void drainBackgroundReads();
           else void refresh();
         });
         void drainBackgroundReads();

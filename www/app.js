@@ -200,6 +200,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (qrStarting || qrProcessing) return false;
     await stopVisitQrScanner();
     return !qrStarting && !qrProcessing;
+  }, () => {
+    if (currentPage !== "qr") switchPage("qr");
+    document.getElementById("nfc-visit-message").textContent = "店頭タグにもう一度かざしてください";
   }).catch(() => console.warn("visit initialization failed"));
   const registration = registerDevice();
   await loadSpotsFeed();
