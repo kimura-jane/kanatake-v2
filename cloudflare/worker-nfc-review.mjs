@@ -188,7 +188,7 @@ export default {
         if (!id) return json({error:"device_id required"},400,headers);
         const exception = await qrAllowed(env.DB,id);
         return json({ok:true,qr_allowed:receivedAt < QR_CUTOFF || exception,qr_exception:exception,
-          nfc_enabled:openNfcStart(env,receivedAt)!==null,qr_cutoff_jst:"2027-02-01T00:00:00+09:00",server_time:new Date(receivedAt).toISOString()},200,headers);
+          nfc_enabled:openNfcStart(env,receivedAt)!==null,qr_cutoff_jst:QR_CUTOFF_JST,server_time:new Date(receivedAt).toISOString()},200,headers);
       }
       if (path === "/checkin-v2" && method === "POST") {
         const result = await secureCheckin(env, await readBody(request), receivedAt);
@@ -453,7 +453,8 @@ export default {
 };
 
 
-const QR_CUTOFF = Date.parse("2027-02-01T00:00:00+09:00");
+const QR_CUTOFF_JST = "2027-03-01T00:00:00+09:00";
+const QR_CUTOFF = Date.parse(QR_CUTOFF_JST);
 // This floor is NOT a scheduled opening. Both operator-controlled settings are required.
 // The authoritative clock is server receipt time, independent of the QR transition.
 const NFC_EARLIEST = Date.parse("2026-12-27T11:00:00+09:00");

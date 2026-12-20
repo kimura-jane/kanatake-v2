@@ -211,6 +211,11 @@
       if (res.status === 409 && data.error === "already checked in today") {
         return { status: "already", points: data.current_points };
       }
+      // A retry request or an incomplete error envelope is not a final refusal.
+      if (data.retryable === true || data.ok === true ||
+          (!String(data.code || "").trim() && !String(data.error || "").trim())) {
+        return { status: "pending" };
+      }
       // 新APIの公開前は仮受付を保持し、本番の旧APIに送信しない。
       if (res.status === 404 || res.status === 408 || res.status === 425 ||
           res.status === 429 || res.status >= 500) {

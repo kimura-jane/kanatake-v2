@@ -35,7 +35,7 @@ function fixture(){
   globalThis.fetch=async url=>{
    assert.equal(url,'https://kimura-jane.github.io/kanatae-app/spots-feed.json');
    if(options.feedError)throw Error('offline');
-   return Response.json((options.days??['2027-01-28','2027-01-29','2027-01-30','2027-01-31','2027-02-01','2027-02-02']).map(date=>({date})));
+   return Response.json((options.days??['2027-01-28','2027-01-29','2027-01-30','2027-01-31','2027-02-01','2027-02-02','2027-03-01','2027-03-02']).map(date=>({date})));
   };
   try{
    const method=body===undefined?'GET':'POST';
@@ -46,7 +46,7 @@ function fixture(){
  function points(id){return sql.prepare('SELECT current_points FROM stamp_points WHERE device_id=?').get(id)?.current_points??0;}
  return {sql,env,call,payload,points};
 }
-const t0='2027-01-31T03:00:00Z', cutoff='2027-01-31T15:00:00Z';
+const t0='2027-01-31T03:00:00Z', cutoff='2027-02-28T15:00:00Z';
 test('exact QR, existing request replay and cross-request daily duplicate',async()=>{
  const f=fixture(),p=f.payload('d','r',t0);
  assert.equal((await f.call('/checkin-v2',p)).status,200);
@@ -65,7 +65,7 @@ test('arbitrary nonempty QR remains accepted; empty QR and legacy route do not g
 });
 test('server cutoff at JST midnight; permit and revoke with existing device, no extra registration',async()=>{
  const f=fixture();f.sql.prepare('INSERT INTO devices(device_id) VALUES(?)').run('d');
- assert.equal((await f.call('/checkin-policy',{device_id:'d'},'2027-01-31T14:59:59Z')).body.qr_allowed,true);
+ assert.equal((await f.call('/checkin-policy',{device_id:'d'},'2027-02-28T14:59:59Z')).body.qr_allowed,true);
  assert.equal((await f.call('/checkin-policy',{device_id:'d'},cutoff)).body.qr_allowed,false);
  assert.equal((await f.call('/checkin-v2',f.payload('d','r',cutoff),cutoff)).status,403);
  assert.equal((await f.call('/admin/qr-allowed-devices',{device_id:'d',enabled:1},cutoff)).status,401);
@@ -77,7 +77,7 @@ test('server cutoff at JST midnight; permit and revoke with existing device, no 
  assert.equal(f.sql.prepare("SELECT reason FROM checkin_audit_logs WHERE request_id='r' AND result='accepted'").get().reason,'qr_exception');
  assert.equal((await f.call('/admin/qr-allowed-devices',{device_id:'d',enabled:0},cutoff,{admin:true})).status,200);
  assert.equal((await f.call('/checkin-policy',{device_id:'d'},cutoff)).body.qr_allowed,false);
- assert.equal((await f.call('/checkin-v2',f.payload('d','r2','2027-02-01T15:00:00Z'),'2027-02-01T15:00:00Z')).status,403);
+ assert.equal((await f.call('/checkin-v2',f.payload('d','r2','2027-03-01T15:00:00Z'),'2027-03-01T15:00:00Z')).status,403);
  assert.equal(f.points('d'),1);
 });
 test('old and new review protocol, admin approval uses common grant, idempotent replay',async()=>{
@@ -118,7 +118,7 @@ test('expired, future and NFC unsupported do not grant',async()=>{
 });
 test('JST birthday and existing 20-point coupon operation',async()=>{
  const f=fixture();
- f.sql.prepare('INSERT INTO devices(device_id,birth_month) VALUES(?,?)').run('d',2);
+ f.sql.prepare('INSERT INTO devices(device_id,birth_month) VALUES(?,?)').run('d',3);
  f.sql.prepare('INSERT INTO stamp_points(device_id,current_points) VALUES(?,?)').run('d',21);
  const b=await f.call('/birthday-coupon/status',{device_id:'d'},cutoff);
  assert.equal(b.body.is_birth_month,true);
@@ -175,7 +175,7 @@ test('NFC works after cutoff; token rotation disables tag and rejects old token'
 const launchJst = '2026-12-27T11:00:00+09:00';
 const launch = '2026-12-27T02:00:00.000Z';
 const beforeLaunch = '2026-12-27T01:59:59.999Z';
-const feed = {days:['2026-12-27','2026-12-28','2027-01-31','2027-02-01']};
+const feed = {days:['2026-12-27','2026-12-28','2027-01-31','2027-02-01','2027-03-01']};
 async function enabledTag(f){
  const uid='04aabbccddeeff';
  const res=await f.call('/admin/nfc-tags',{uid,action:'register'},t0,{admin:true});
@@ -232,12 +232,12 @@ test('NFC: both server receipt and scan must reach 11:00 JST; QR stays open',asy
 });
 test('NFC: a later opt-in start is respected independently of the QR cutoff',async()=>{
  const f=fixture(),tag=await enabledTag(f);
- Object.assign(f.env,{NFC_CHECKIN_ENABLED:'1',NFC_CHECKIN_START_JST:'2027-02-01T11:00:00+09:00'});
+ Object.assign(f.env,{NFC_CHECKIN_ENABLED:'1',NFC_CHECKIN_START_JST:'2027-03-01T11:00:00+09:00'});
  const policy=(await f.call('/checkin-policy',{device_id:'a'},cutoff)).body;
  assert.equal(policy.nfc_enabled,false);
  assert.equal(policy.qr_allowed,false);
  assertPaused(await f.call('/checkin-v2',f.payload('a','n',cutoff,tag),cutoff,feed));
- const opening='2027-02-01T02:00:00Z';
+ const opening='2027-03-01T02:00:00Z';
  assert.equal((await f.call('/checkin-v2',f.payload('a','n2',opening,tag),opening,feed)).status,200);
  assert.equal(f.points('a'),1);
 });

@@ -1,10 +1,13 @@
 import Capacitor
+import UIKit
 import CoreNFC
 import Foundation
 
 final class KanatakeBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
+        super.capacitorDidLoad()
         bridge?.registerPluginInstance(KanatakeNfcPlugin())
+        bridge?.registerPluginInstance(KanatakeAppIconPlugin())
     }
 }
 
@@ -267,5 +270,54 @@ final class KanatakeNfcLinkInbox {
 
     func acknowledge(_ id: String) {
         if entries.first?.id == id { entries.removeFirst() }
+    }
+}
+
+@objc(KanatakeAppIconPlugin)
+final class KanatakeAppIconPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "KanatakeAppIconPlugin"
+    let jsName = "KanatakeAppIcon"
+    let pluginMethods = [
+        CAPPluginMethod(name: "getIcon", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setIcon", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func getIcon(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let app = UIApplication.shared
+            call.resolve([
+                "supported": app.supportsAlternateIcons,
+                "name": app.alternateIconName ?? "AppIcon"
+            ])
+        }
+    }
+
+    @objc func setIcon(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), !name.isEmpty else {
+            call.reject("Invalid icon name")
+            return
+        }
+
+        DispatchQueue.main.async {
+            let app = UIApplication.shared
+            guard app.supportsAlternateIcons else {
+                call.reject("Alternate icons unavailable")
+                return
+            }
+
+            let alternateName = name == "AppIcon" ? nil : name
+            if app.alternateIconName == alternateName {
+                call.resolve(["name": name])
+                return
+            }
+
+            app.setAlternateIconName(alternateName) { error in
+                if let error {
+                    call.reject(error.localizedDescription)
+                } else {
+                    call.resolve(["name": name])
+                }
+            }
+        }
     }
 }

@@ -3,7 +3,7 @@
 Review branch only; no production changes. Based on cloudflare/worker-1.4.0.js and the production source provided by the operator. Do not deploy the old API repository main.
 
 ## Files
-- worker-nfc-review.mjs: full Worker, including QR compatibility, QR restriction from 2027-02-01 00:00 JST, gated NFC, tag admin, and pending reviews.
+- worker-nfc-review.mjs: full Worker, including QR compatibility, QR restriction from 2027-03-01 00:00 JST, gated NFC, tag admin, and pending reviews.
 - migration-nfc-review.sql: four existing D1 tables.
 - migration-nfc-credentials.sql: two NEW additive tables, not yet applied to production D1.
 - tests/worker-nfc-review.test.mjs: Node 22 SQLite integration tests.

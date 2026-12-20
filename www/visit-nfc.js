@@ -29,7 +29,15 @@ function render(){
   if(!allowed&&!el("qr-visit-panel").hidden)document.dispatchEvent(new Event("kanatake:stopqr"));
   el("qr-visit-panel").hidden=!allowed;
   el("qr-transition-note").hidden=!allowed;
-  el("qr-transition-note").textContent=policy?.qr_exception===true?"この端末はQRコードでの来店受付が許可されています。":Date.parse(policy?.server_time)>=Date.parse("2027-03-01T00:00:00+09:00")?"現在はQRコードでも受付できます。":"QRコードでの来店受付は2027年2月28日までです。3月1日からはNFCタグで受付します。";
+  const cutoff = Date.parse(policy?.qr_cutoff_jst);
+  let note = "現在はQRコードでも受付できます。";
+  if (policy?.qr_exception === true) {
+    note = "この端末はQRコードでの来店受付が許可されています。";
+  } else if (Number.isFinite(cutoff) && Date.parse(policy?.server_time) < cutoff && Date.now() < cutoff) {
+    const date = new Date(cutoff + 9 * 3600000);
+    note = date.getUTCFullYear() + "年" + (date.getUTCMonth() + 1) + "月" + date.getUTCDate() + "日からはNFCタグで受付します。";
+  }
+  el("qr-transition-note").textContent = note;
   el("nfc-visit-panel").hidden=!nfc;
   el("nfc-visit-start").hidden=!nfc||starting||scanning||manualOpen;
   el("visit-policy-message").textContent=!allowed&&!nfc?"NFC受付には対応端末と最新版のアプリが必要です。QR受付の許可については下記の連絡先へご相談ください。":"";
