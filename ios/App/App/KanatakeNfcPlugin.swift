@@ -277,7 +277,7 @@ final class KanatakeNfcLinkInbox {
 final class KanatakeAppIconPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "KanatakeAppIconPlugin"
     let jsName = "KanatakeAppIcon"
-    let pluginMethods = [
+    let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getIcon", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setIcon", returnType: CAPPluginReturnPromise)
     ]
