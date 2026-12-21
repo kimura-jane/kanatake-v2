@@ -358,6 +358,26 @@ window.KANATAKE_SALES_API_BASE =
         <label class="kt-font-option"><input type="radio" name="kt-font" value="serif">明朝体</label>
         <label class="kt-font-option"><input type="radio" name="kt-font" value="simple">スタイリッシュ</label>
       </fieldset>
+      <div id="app-icon-settings" hidden>
+        <p class="settings-card-title">アプリアイコン設定</p>
+        <div class="app-icon-grid">
+          <button type="button" data-app-icon="AppIcon" aria-label="標準" aria-pressed="false"><img src="app-icons/AppIcon.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeGold" aria-label="黄金おむすび" aria-pressed="false"><img src="app-icons/KanatakeGold.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeSilver" aria-label="白銀おむすび" aria-pressed="false"><img src="app-icons/KanatakeSilver.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeMochi" aria-label="もちもち" aria-pressed="false"><img src="app-icons/KanatakeMochi.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakePlush" aria-label="ぬいぐるみ" aria-pressed="false"><img src="app-icons/KanatakePlush.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeSakura" aria-label="さくら日和" aria-pressed="false"><img src="app-icons/KanatakeSakura.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeFestival" aria-label="夏祭り" aria-pressed="false"><img src="app-icons/KanatakeFestival.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeGrilled" aria-label="焼きおにぎり" aria-pressed="false"><img src="app-icons/KanatakeGrilled.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeDream" aria-label="おこめの国" aria-pressed="false"><img src="app-icons/KanatakeDream.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeNeon" aria-label="ネオンおむすび" aria-pressed="false"><img src="app-icons/KanatakeNeon.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakePixel" aria-label="ドットむすび" aria-pressed="false"><img src="app-icons/KanatakePixel.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeSchool" aria-label="みんなの校庭" aria-pressed="false"><img src="app-icons/KanatakeSchool.webp" alt="" width="144" height="144" loading="lazy"></button>
+          <button type="button" data-app-icon="KanatakeEdo" aria-label="江戸むすび" aria-pressed="false"><img src="app-icons/KanatakeEdo.webp" alt="" width="144" height="144" loading="lazy"></button>
+        </div>
+        <p class="result-text" role="status" hidden></p>
+      </div>
+
       <p class="settings-card-title">テーマカラー</p>
       <div class="kt-colors" role="group" aria-label="テーマカラー">
         <label class="kt-color-option"><input type="radio" name="kt-color" value="orange"><span class="kt-color-swatch" style="background:#e9a24d" aria-hidden="true"></span><span>オレンジ</span></label>

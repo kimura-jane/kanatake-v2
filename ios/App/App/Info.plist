@@ -33,17 +33,12 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 
+	<key>NFCReaderUsageDescription</key>
+	<string>店頭のタグを読み取って来店ポイントを受け取るためにNFCを使います。</string>
+
 	<!-- カメラ -->
 	<key>NSCameraUsageDescription</key>
 	<string>来店チェックイン用のQRコードを読み取るためにカメラを使用します。撮影した画像は保存・送信されません。</string>
-
-	<!-- 位置情報（使用中のみ） -->
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>来店チェックインのため、位置情報を取得していいですか？</string>
-
-	<!-- 位置情報（常時取得が必要な場合） -->
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>バックグラウンドでも位置情報を取得するために使用します</string>
 
 	<key>UIApplicationSceneManifest</key>
 	<dict>

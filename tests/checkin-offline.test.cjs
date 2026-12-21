@@ -145,3 +145,16 @@ test("new receipt during a flush is also submitted", async () => {
   assert.equal(calls.length, 2);
   assert.equal((await f.api.pendingRecords()).length, 0);
 });
+
+test("incomplete or retryable 4xx replies retain the original receipt", async () => {
+  for (const body of [{}, {ok: false, retryable: true, error: "temporarily unavailable"}]) {
+    const f = fixture({online: true, fetcher: async () => ({
+      ok: false, status: 403, json: async () => body
+    })});
+    const {record} = await f.api.enqueue({device_id: "dev_test", qr_data: "QR-A"});
+    assert.equal((await f.api.flush()).pending, 1);
+    const restored = await f.reopen().api.pendingRecords();
+    assert.equal(restored[0].id, record.id);
+    assert.equal(restored[0].status, "pending");
+  }
+});

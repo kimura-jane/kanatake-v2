@@ -122,8 +122,9 @@ async function _getDeviceIdCore() {
     try {
       var result = await window.Capacitor.Plugins.Preferences.get({ key: DEVICE_ID_KEY });
       if (result.value) {
-        localStorage.setItem(DEVICE_ID_KEY, result.value);
-        sessionStorage.setItem(DEVICE_ID_KEY, result.value);
+        // A full WebView store must not replace a valid, native device ID.
+        try { localStorage.setItem(DEVICE_ID_KEY, result.value); } catch (_) {}
+        try { sessionStorage.setItem(DEVICE_ID_KEY, result.value); } catch (_) {}
         return result.value;
       }
     } catch (e) { console.warn('Preferences get failed:', e); }
@@ -153,13 +154,13 @@ const pages = document.querySelectorAll(".page");
 let currentPage = "home";
 let mapInitialized = false;
 let mapInstance = null;
-let markersArray = [];
 
 navBtns.forEach(btn => {
   btn.addEventListener("click", () => { switchPage(btn.dataset.page); });
 });
 
 function switchPage(page) {
+  if (currentPage === "qr" && page !== "qr") { window.KanatakeVisit?.leave(); stopVisitQrScanner(); }
   currentPage = page;
   navBtns.forEach(b => b.classList.toggle("active", b.dataset.page === page));
   pages.forEach(p => p.classList.toggle("active", p.id === `page-${page}`));
@@ -171,7 +172,7 @@ function switchPage(page) {
     setTimeout(() => mapInstance.invalidateSize(), 100);
   }
   if (page === "reviews") loadReviews();
-  if (page === "settings") loadCheckinHistory();
+  if (page === "qr") { loadCheckinHistory(); loadPoints(); window.KanatakeVisit?.enter(); }
   if (page === "coupon") {
     loadMyCoupons();
     updateCouponOperationDisplay();
@@ -184,16 +185,35 @@ function switchPage(page) {
 // ===== 初期化 =====
 document.addEventListener("DOMContentLoaded", async () => {
   DEVICE_ID = await getDeviceIdAsync();
+  // Connect before asking for the feed or registration: a cold NFC launch may be offline.
+  initStampGrid();
+  window.KanatakeVisit?.init(DEVICE_ID, async (payload, afterStore) => {
+    if (currentPage !== "qr") switchPage("qr");
+    await stopVisitQrScanner();
+    return processCheckin(null, payload, afterStore);
+  }, message => {
+    if (currentPage !== "qr") switchPage("qr");
+    const status = document.getElementById("qr-result");
+    status.className = "result-text";
+    status.textContent = message + (window.KanatakeVisit.qrAllowed() ? "QRコードでも受付できます。" : "店舗にご確認ください。");
+  }, async () => {
+    if (qrStarting || qrProcessing) return false;
+    await stopVisitQrScanner();
+    return !qrStarting && !qrProcessing;
+  }, () => {
+    if (currentPage !== "qr") switchPage("qr");
+    document.getElementById("nfc-visit-message").textContent = "店頭タグにもう一度かざしてください";
+  }).catch(() => console.warn("visit initialization failed"));
+  const registration = registerDevice();
   await loadSpotsFeed();
 
-  await registerDevice();
+  await registration;
   document.getElementById("device-id-display").textContent = DEVICE_ID;
 
   if (isNativeApp()) {
     setupNativePushUI();
   }
 
-  initStampGrid();
   await loadPoints();
   await updateCouponOperationDisplay();
   await loadNotices();
@@ -632,7 +652,9 @@ function applyPointsState(data) {
   return true;
 }
 
+let pointsSequence = 0;
 async function fetchPointsSnapshot() {
+  const sequence = ++pointsSequence;
   const res = await fetch(`${API_BASE}/points`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -640,6 +662,7 @@ async function fetchPointsSnapshot() {
   });
   if (!res.ok) throw new Error("points HTTP " + res.status);
   const data = await res.json();
+  if (sequence !== pointsSequence) throw new Error("superseded points response");
   if (!applyPointsState(data)) throw new Error("invalid points response");
   return data;
 }
@@ -985,46 +1008,146 @@ document.getElementById("nextMonth").addEventListener("click", () => {
 
 // ===== マップ =====
 function initMap() {
-  if (!window.L) return;
   const mapEl = document.getElementById("map");
-  if (!mapEl) return;
-
-  mapInstance = L.map("map").setView([35.82, 139.80], 11);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-    attribution: "© OSM © CARTO"
-  }).addTo(mapInstance);
-
-  const icon = L.icon({
-    iconUrl: `${ASSETS_BASE}/icon.png`,
-    iconSize: [40, 40], iconAnchor: [20, 30], popupAnchor: [0, -26]
-  });
-
-  const spots = Array.isArray(window.spots) ? window.spots : [];
   const list = document.getElementById("spotList");
-  list.innerHTML = "";
-  markersArray = [];
+  if (!mapEl || !list || mapEl.dataset.spotReady) return;
+  mapEl.dataset.spotReady = "1";
 
-  spots.forEach((s, i) => {
-    if (s.lat && s.lng) {
-      const m = L.marker([s.lat, s.lng], { icon }).addTo(mapInstance).bindPopup(
-        `<strong>${s.name}</strong><br>${s.date || ""}${s.time ? " ・ " + s.time : ""}<br>` +
-        `<a href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">Googleマップで開く</a>`
-      );
-      markersArray[i] = m;
-    }
-    const li = document.createElement("li");
-    li.innerHTML = `<span class="spot-name">${s.name}</span> <span class="badge">${s.date || ""}</span>`;
-    li.addEventListener("click", () => {
-      if (markersArray[i]) {
-        mapInstance.setView(markersArray[i].getLatLng(), 14, { animate: true });
-        markersArray[i].openPopup();
-      }
+  const make = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const coord = s => {
+    if (!s || s.lat === "" || s.lng === "" || s.lat == null || s.lng == null) return null;
+    const lat = Number(s.lat), lng = Number(s.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90
+      && Math.abs(lng) <= 180 && (lat || lng) ? [lat, lng] : null;
+  };
+  const spots = (Array.isArray(window.spots) ? window.spots : []).filter(s => s && s.name);
+  const card = make("div", "kanatake-spot-detail");
+  const status = make("p", "kanatake-map-status");
+  status.hidden = true;
+  status.setAttribute("role", "status");
+  card.setAttribute("aria-live", "polite");
+  card.hidden = true;
+  mapEl.after(status, card);
+  const groups = new Map();
+  const rows = [];
+  let selected = -1;
+  const iconUrl = ASSETS_BASE ? ASSETS_BASE + "/map-mascot.svg" : "map-mascot.svg";
+
+  const markerIcon = active => {
+    const size = active ? 48 : 44;
+    const picture = make("img");
+    picture.src = iconUrl;
+    picture.alt = "";
+    picture.draggable = false;
+    const icon = L.divIcon({
+      className: "kanatake-map-pin" + (active ? " is-selected" : ""),
+      html: picture, iconSize: [size, size], iconAnchor: [size / 2, size / 2],
     });
-    list.appendChild(li);
+    return icon;
+  };
+
+  function show(i, focusMap = false) {
+    const s = spots[i];
+    if (!s) return;
+    selected = i;
+    const pt = coord(s);
+    const activeGroup = pt ? groups.get(pt.join(",")) : null;
+    for (const group of groups.values()) {
+      const active = group === activeGroup;
+      if (group.marker && group.active !== active) {
+        group.active = active;
+        group.marker.setIcon(markerIcon(active)).setZIndexOffset(active ? 1000 : 0);
+      }
+    }
+    rows.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    card.hidden = false;
+    card.replaceChildren();
+    const info = make("div", "kanatake-spot-info");
+    const when = [s.date, s.time].filter(Boolean).join("　");
+    if (when) info.append(make("p", "kanatake-spot-when", when));
+    info.append(make("p", "kanatake-spot-name", s.name));
+    card.append(info);
+    if (pt) {
+      const link = make("a", "kanatake-spot-directions", "Googleマップで開く");
+      link.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(pt.join(","));
+      link.target = "_blank";
+      link.rel = "noopener";
+      card.append(link);
+    }
+    if (focusMap && pt && mapInstance) mapInstance.setView(pt, 13, { animate: false });
+  }
+
+  list.closest(".spot-list-wrap")?.classList.add("kanatake-map-list-wrap");
+  list.replaceChildren();
+  spots.forEach((s, i) => {
+    const li = make("li"), b = make("button", "kanatake-spot-list-btn");
+    b.type = "button";
+    // Put address and extra detail in the open panel, not the one-line list label.
+    const name = s.name.replace(/\s*[（(]([^（）()]*)[）)]\s*$/, (suffix, note) =>
+      /[市区町村].*[0-9０-９]/u.test(note) ? "" : suffix);
+    b.setAttribute("aria-label", [s.name, s.date].filter(Boolean).join("、"));
+    b.append(make("span", "spot-name", name));
+    if (s.date) b.append(make("span", "badge", s.date));
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => show(i, true));
+    rows.push(b);
+    li.append(b);
+    list.append(li);
+    const pt = coord(s);
+    if (!pt) return;
+    const key = pt.join(",");
+    if (!groups.has(key)) groups.set(key, { pt, ids: [], active: false, marker: null });
+    groups.get(key).ids.push(i);
   });
 
-  const existing = markersArray.filter(Boolean);
-  if (existing.length) mapInstance.fitBounds(L.featureGroup(existing).getBounds().pad(0.15));
+  if (window.L) {
+    const kanto = [[34.92, 138.55], [37.18, 141.10]];
+    mapInstance = L.map(mapEl, { minZoom: 5, scrollWheelZoom: false, zoomSnap: .5 });
+    const startArea = [[35.735, 139.72], [35.915, 139.94]];
+    mapInstance.fitBounds(startArea, { padding: [18, 18], maxZoom: 11 });
+    const overview = L.control({ position: "topright" });
+    overview.onAdd = () => {
+      const button = make("button", "kanatake-map-overview", "関東全体");
+      button.type = "button";
+      L.DomEvent.disableClickPropagation(button);
+      button.addEventListener("click", () => mapInstance.fitBounds(kanto, { padding: [8, 8], maxZoom: 8 }));
+      return button;
+    };
+    overview.addTo(mapInstance);
+    let tilesOk = false;
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
+      minZoom: 5, maxNativeZoom: 18, maxZoom: 18, className: "kanatake-basemap",
+      attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">出典：地理院タイル</a>'
+    }).on("tileload", () => { tilesOk = true; status.hidden = true; })
+      .on("tileerror", () => {
+        if (!tilesOk) {
+          status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
+          status.hidden = false;
+        }
+      }).addTo(mapInstance);
+    for (const group of groups.values()) {
+      group.marker = L.marker(group.pt, {
+        icon: markerIcon(false),
+        alt: spots[group.ids[0]].name,
+        title: spots[group.ids[0]].name,
+        keyboard: true,
+        autoPanOnFocus: false,
+      }).addTo(mapInstance).on("click", () => show(group.ids.includes(selected) ? selected : group.ids[0]));
+    }
+  } else {
+    mapEl.hidden = true;
+    status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
+    status.hidden = false;
+  }
+  if (!spots.length) {
+    card.textContent = "公開中の出店予定はありません。";
+    card.hidden = false;
+  }
 }
 
 // ===== 今日の出店場所を探す =====
@@ -1283,18 +1406,26 @@ async function useMyCoupon(code, couponId) {
 let html5QrCode = null;
 let qrProcessing = false;
 let qrStarting = false;
+async function stopVisitQrScanner() {
+  const reader=html5QrCode;
+  html5QrCode=null;
+  if(reader){try{await reader.stop();}catch{} try{await reader.clear();}catch{}}
+}
 
+document.addEventListener("kanatake:stopqr", stopVisitQrScanner);
 document.getElementById("qr-start-btn").addEventListener("click", async () => {
-  if (qrProcessing || qrStarting) return;
+  if (qrProcessing || qrStarting || currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
   const startBtn = document.getElementById("qr-start-btn");
   const resultEl = document.getElementById("qr-result");
   resultEl.className = "result-text";
   resultEl.textContent = "";
   qrStarting = true;
   startBtn.disabled = true;
+  await window.KanatakeVisit?.prepareQr();
 
   let reader = null;
   try {
+    if (currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
     if (!window.Html5Qrcode) {
       throw new Error("QRスキャナーの読み込みに失敗しました");
     }
@@ -1324,7 +1455,7 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
       },
       async (decodedText) => {
         // 同じQRが複数フレームで検出されても、受付は一度だけ処理する。
-        if (qrProcessing || html5QrCode !== reader) return;
+        if (qrProcessing || html5QrCode !== reader || currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
         qrProcessing = true;
         try {
           await reader.stop();
@@ -1344,6 +1475,7 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
       },
       () => {}
     );
+    if (html5QrCode !== reader || currentPage !== "qr") { try { await reader.stop(); } catch {} try { await reader.clear(); } catch {} }
   } catch (e) {
     if (reader && html5QrCode === reader) {
       html5QrCode = null;
@@ -1361,40 +1493,6 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
   }
 });
 
-async function getOptionalCheckinLocation() {
-  // GPS取得失敗・拒否・タイムアウトはチェックインを妨げない。
-  if (!navigator.geolocation) return null;
-  return new Promise(function (resolve) {
-    let finished = false;
-    const deadline = setTimeout(function () {
-      if (!finished) { finished = true; resolve(null); }
-    }, 3000);
-    try {
-      navigator.geolocation.getCurrentPosition(function (pos) {
-        if (finished) return;
-        finished = true;
-        clearTimeout(deadline);
-        resolve({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy
-        });
-      }, function () {
-        if (finished) return;
-        finished = true;
-        clearTimeout(deadline);
-        resolve(null);
-      }, { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 });
-    } catch (_) {
-      if (!finished) {
-        finished = true;
-        clearTimeout(deadline);
-        resolve(null);
-      }
-    }
-  });
-}
-
 async function updatePendingCheckinDisplay() {
   const el = document.getElementById("qr-pending-status");
   const details = document.getElementById("qr-pending-details");
@@ -1403,16 +1501,18 @@ async function updatePendingCheckinDisplay() {
     const records = await window.KanatakeOfflineCheckin.pendingRecords();
     const pending = records.filter(function (item) { return item.status === "pending"; }).length;
     const rejected = records.filter(function (item) { return item.status === "rejected"; }).length;
-    el.textContent = pending || rejected ?
+    const reviewing = records.filter(function (item) { return item.status === "review"; }).length;
+    el.textContent = pending || rejected || reviewing ?
       "未確定の来店記録: " + pending + "件" +
+      (reviewing ? " ／ 店舗確認中: " + reviewing + "件" : "") +
       (rejected ? " ／ 確認が必要: " + rejected + "件" : "") : "";
 
     // 期限切れを含め、端末に残した受付の日時と理由を個別に確認できる。
     // QR本文・端末IDは画面に出さない。文字列はtextContentで安全に表示する。
     if (details) {
       details.replaceChildren();
-      details.hidden = !(pending || rejected);
-      if (pending || rejected) {
+      details.hidden = !(pending || rejected || reviewing);
+      if (pending || rejected || reviewing) {
         const summary = document.createElement("summary");
         summary.textContent = "仮受付の記録を確認する（" + records.length + "件）";
         details.appendChild(summary);
@@ -1426,7 +1526,7 @@ async function updatePendingCheckinDisplay() {
               timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit",
               day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false
             }).format(dt) : "日時不明";
-          const status = item.status === "rejected" ? "確認が必要" : "仮受付";
+          const status = item.status === "rejected" ? "確認が必要" : item.status === "review" ? "店舗確認中" : "仮受付";
           li.textContent = when + " ／ " + status +
             (item.status === "rejected" && item.error ? " ／ " + item.error : "");
           list.appendChild(li);
@@ -1448,6 +1548,7 @@ async function retryPendingCheckins() {
     const result = await window.KanatakeOfflineCheckin.flush();
     if (result.confirmed.length || result.already.length) {
       await loadPoints();
+      if (currentPage === "qr") await loadCheckinHistory();
     }
   } catch (e) {
     console.warn("check-in retry failed:", e);
@@ -1455,7 +1556,7 @@ async function retryPendingCheckins() {
   await updatePendingCheckinDisplay();
 }
 
-async function processCheckin(qrText) {
+async function processCheckin(qrText, nfcPayload = null, afterStore = null) {
   const resultEl = document.getElementById("qr-result");
   const checkin = window.KanatakeOfflineCheckin;
   if (!checkin) {
@@ -1464,20 +1565,16 @@ async function processCheckin(qrText) {
     return;
   }
   resultEl.className = "result-text loading";
-  resultEl.textContent = "⏳ QRコードを確認中…";
+  resultEl.textContent = "来店記録を確認中…";
 
   // 出店情報は取得できた場合だけ使う。通信やGPSで受付を中断しない。
   const todaySpot = getTodaySpot();
-  const location = await getOptionalCheckinLocation();
   let queued;
   try {
     queued = await checkin.enqueue({
       device_id: DEVICE_ID,
-      qr_data: qrText,
-      spot_name: todaySpot ? todaySpot.name : "",
-      latitude: location ? location.latitude : null,
-      longitude: location ? location.longitude : null,
-      accuracy: location ? location.accuracy : null
+      ...(nfcPayload || { qr_data: qrText }),
+      spot_name: todaySpot ? todaySpot.name : ""
     });
   } catch (e) {
     resultEl.className = "result-text error";
@@ -1485,6 +1582,11 @@ async function processCheckin(qrText) {
     return;
   }
 
+  // Acknowledge only after the existing queue persisted the record (or its same-day duplicate).
+  let acknowledged = true;
+  if (afterStore) {
+    try { await afterStore(); } catch (_) { acknowledged = false; }
+  }
   // 先に永続保存してからサーバーに送る。通信切断でも記録を失わない。
   resultEl.className = "result-text loading";
   resultEl.textContent = "⏳ 来店記録を保存しました。ポイント確認中…";
@@ -1494,14 +1596,19 @@ async function processCheckin(qrText) {
     const confirmed = summary.confirmed.find(function (item) { return item.id === id; });
     const already = summary.already.find(function (item) { return item.id === id; });
     const rejected = summary.rejected.find(function (item) { return item.id === id; });
+    const reviewing = summary.reviewing?.some(function (item) { return item.id === id; });
     if (confirmed) {
       resultEl.className = "result-text success";
       resultEl.textContent = "🎉 チェックイン成功！1ポイント付与されました。";
       await loadPoints();
+      if (currentPage === "qr") await loadCheckinHistory();
     } else if (already) {
       resultEl.className = "result-text error";
       resultEl.textContent = "本日はすでにチェックイン済みです";
       await loadPoints();
+    } else if (reviewing) {
+      resultEl.className = "result-text";
+      resultEl.textContent = "店舗で確認中です。ポイントはまだ加算されていません。";
     } else if (rejected) {
       resultEl.className = "result-text error";
       resultEl.textContent = "❌ サーバーで受付できませんでした: " + rejected.error;
@@ -1517,6 +1624,7 @@ async function processCheckin(qrText) {
     console.warn("check-in sync deferred:", e);
   }
   await updatePendingCheckinDisplay();
+  return acknowledged;
 }
 
 // 通信回復時・アプリ復帰時・再起動時に未送信の来店記録を再送する。
@@ -1836,7 +1944,8 @@ function escapeHtml(str) {
 function formatDate(str) {
   if (!str) return "";
   try {
-    const d = new Date(str);
-    return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(str) ? str.replace(" ", "T") + "Z" : str;
+    const d = new Date(normalized);
+    return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat("ja-JP", {timeZone:"Asia/Tokyo",year:"numeric",month:"numeric",day:"numeric"}).format(d) : str;
   } catch (e) { return str; }
 }

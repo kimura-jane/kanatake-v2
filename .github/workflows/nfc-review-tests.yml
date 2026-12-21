@@ -1,0 +1,29 @@
+name: NFC migration review tests
+on:
+  push:
+    branches: [feature/nfc-qr-admin]
+    paths:
+      - 'cloudflare/worker-nfc-review.mjs'
+      - 'cloudflare/migration-nfc-review.sql'
+      - 'cloudflare/migration-nfc-credentials.sql'
+      - 'www/checkin-offline.js'
+      - 'www/visit-nfc.js'
+      - 'www/app.js'
+      - 'www/sw.js'
+      - 'cloudflare/tests/**'
+      - '.github/workflows/nfc-review-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sqlite-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check cloudflare/worker-nfc-review.mjs
+      - run: node --check www/app.js && node --check www/checkin-offline.js && node --check www/visit-nfc.js && node --check www/sw.js
+      - run: node --experimental-sqlite --test cloudflare/tests/*.test.mjs

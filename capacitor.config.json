@@ -1,5 +1,6 @@
 {
   "appId": "com.kanatake.app",
   "appName": "kanatake",
-  "webDir": "www"
+  "webDir": "www",
+  "loggingBehavior": "none"
 }
