@@ -1304,3 +1304,44 @@ html, body {
   aspect-ratio: 1;
   border-radius: 8px;
 }
+
+/* 設定の折りたたみ */
+#page-settings .settings-disclosure > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 32px 0 0;
+  cursor: pointer;
+  list-style: none;
+}
+#page-settings .settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+#page-settings .settings-disclosure > summary::after {
+  display: none;
+}
+#page-settings .settings-disclosure > summary::before {
+  content: '';
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+}
+#page-settings .settings-disclosure[open] > summary::before {
+  transform: translateY(-30%) rotate(225deg);
+}
+#page-settings .settings-disclosure:not([open]) > summary {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+#page-settings .settings-disclosure > summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
