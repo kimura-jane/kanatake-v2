@@ -410,7 +410,7 @@ async function saveApnsSettings() {
       });
       var data = await res.json();
       statusEl.className = data.ok ? "result-text success" : "result-text error";
-      statusEl.textContent = data.ok ? "✅ 通知をOFFにしました" : "❌ " + (data.error || "保存に失敗しました");
+      statusEl.textContent = data.ok ? "✅ 通知をOFFにしました" : "通知設定を保存できませんでした。（PUSH-06）";
       return;
     }
 
@@ -441,11 +441,11 @@ async function saveApnsSettings() {
       statusEl.textContent = "✅ 通知設定を保存しました！";
     } else {
       statusEl.className = "result-text error";
-      statusEl.textContent = "❌ " + (data2.error || "保存に失敗しました");
+      statusEl.textContent = "通知設定を保存できませんでした。（PUSH-06）";
     }
   } catch (e) {
     statusEl.className = "result-text error";
-    statusEl.textContent = "❌ 通信エラー";
+    statusEl.textContent = "通信できませんでした。通信状態をご確認ください。（PUSH-05）";
   }
 }
 
@@ -563,7 +563,7 @@ async function loadNotices() {
 
     if (el.querySelector(".twitter-tweet")) loadTwitterWidget();
   } catch (e) {
-    el.innerHTML = '<p class="loading-text">読み込みに失敗しました</p>';
+    el.innerHTML = '<p class="loading-text">読み込みに失敗しました。通信状態をご確認ください。（NOTICE-01）</p>';
   }
 }
 
@@ -648,6 +648,7 @@ function applyPointsState(data) {
   couponGeneration = data.total_redeemed;
   megamiCouponActive = !!data.megami_coupon_active;
   updateStampUI(data.current_points);
+  document.getElementById("points-load-status")?.replaceChildren();
   updateMegamiCouponUI();
   return true;
 }
@@ -673,6 +674,10 @@ async function loadPoints() {
     return true;
   } catch (e) {
     console.warn("load points failed:", e);
+    if (e?.message !== "superseded points response") {
+      const status = document.getElementById("points-load-status");
+      if (status) status.textContent = "最新のポイントを確認できませんでした。通信状態をご確認ください。（PTS-01）";
+    }
     return false;
   }
 }
@@ -707,7 +712,7 @@ async function updateCouponOperationDisplay() {
     if (couponNote) couponNote.textContent = status.textContent;
     if (pending) document.getElementById("redeem-btn").style.display = "none";
   } catch (e) {
-    status.textContent = e.message || "特典操作の保存状態を確認できません";
+    status.textContent = "特典操作の保存状態を確認できません。店舗にご確認ください。（CPN-10）";
     retry.style.display = "none";
     if (couponPanel) couponPanel.style.display = "none";
   }
@@ -717,7 +722,7 @@ async function runCouponOperation(action) {
   if (couponOperationBusy) return;
   const store = window.KanatakeCouponOperations;
   if (!store || !DEVICE_ID) {
-    alert("特典操作の準備ができませんでした。アプリを再起動してください。");
+    alert("特典操作の準備ができませんでした。アプリを再起動してください。（CPN-01）");
     return;
   }
   couponOperationBusy = true;
@@ -776,7 +781,7 @@ async function runCouponOperation(action) {
       });
       data = await response.json();
     } catch (_) {
-      alert("通信結果を確認できませんでした。受付番号を保存しています。次回、同じ操作を再確認してください。");
+      alert("通信結果を確認できませんでした。受付番号を保存しています。次回、同じ操作を再確認してください。（CPN-02）");
       return;
     }
     if (response.ok && data && data.ok === true) {
@@ -794,15 +799,13 @@ async function runCouponOperation(action) {
                ![408, 425, 429].includes(response.status))) {
       await store.finish(operation);
       await loadPoints();
-      alert("特典の状態を更新しました。内容をご確認ください。" +
-        (data && data.error ? "\n" + data.error : ""));
+      alert("特典の状態を更新しました。内容をご確認ください。（CPN-12）");
     } else {
-      alert("サーバーの応答を確認できませんでした。操作を保存しています。後で再確認してください。");
+      alert("サーバーの応答を確認できませんでした。操作を保存しています。後で再確認してください。（CPN-03）");
     }
   } catch (e) {
     console.warn("coupon operation failed:", e);
-    alert("特典操作を確認できませんでした。" +
-      (e && e.message ? "\n" + e.message : ""));
+    alert("特典操作を確認できませんでした。前回の操作状態をご確認ください。（CPN-11）");
   } finally {
     couponOperationBusy = false;
     redeemButton.disabled = false;
@@ -827,7 +830,7 @@ async function retryLastCouponOperation() {
     if (pending) await runCouponOperation(pending.action);
     else await updateCouponOperationDisplay();
   } catch (e) {
-    alert(e.message || "保存した特典操作を確認できませんでした");
+    alert("保存した特典操作を確認できませんでした。（CPN-10）");
   }
 }
 
@@ -1126,7 +1129,7 @@ function initMap() {
     }).on("tileload", () => { tilesOk = true; status.hidden = true; })
       .on("tileerror", () => {
         if (!tilesOk) {
-          status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
+          status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。（MAP-01）";
           status.hidden = false;
         }
       }).addTo(mapInstance);
@@ -1141,7 +1144,7 @@ function initMap() {
     }
   } else {
     mapEl.hidden = true;
-    status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。";
+    status.textContent = "地図を読み込めません。出店一覧から場所を確認できます。（MAP-01）";
     status.hidden = false;
   }
   if (!spots.length) {
@@ -1234,9 +1237,9 @@ document.getElementById("welcome-confirm-btn").addEventListener("click", async (
       document.getElementById("welcome-coupon-content").style.display = "none";
       document.getElementById("welcome-coupon-used").style.display = "block";
     } else {
-      alert("エラー: " + (data.error || "不明なエラー"));
+      alert("クーポンの取得を確認できませんでした。店主にご確認ください。（CPN-04）");
     }
-  } catch (e) { alert("通信エラーが発生しました"); }
+  } catch (e) { alert("通信結果を確認できませんでした。クーポンの状態をご確認ください。（CPN-05）"); }
 });
 
 // ===== 誕生日クーポン =====
@@ -1292,9 +1295,9 @@ document.getElementById("birthday-confirm-btn").addEventListener("click", async 
       document.getElementById("birthday-coupon-content").style.display = "none";
       document.getElementById("birthday-coupon-used").style.display = "block";
     } else {
-      alert("エラー: " + (data.error || "不明なエラー"));
+      alert("クーポンの取得を確認できませんでした。店主にご確認ください。（CPN-04）");
     }
-  } catch (e) { alert("通信エラーが発生しました"); }
+  } catch (e) { alert("通信結果を確認できませんでした。クーポンの状態をご確認ください。（CPN-05）"); }
 });
 
 // ===== FiNANCiEクーポン（コード引換） =====
@@ -1321,11 +1324,11 @@ document.getElementById("coupon-code-btn").addEventListener("click", async () =>
     } else {
       resultEl.className = "result-text error";
       const msgs = { "invalid code": "無効なコードです", "already used": "このコードは使用済みです" };
-      resultEl.textContent = "❌ " + (msgs[data.error] || data.error);
+      resultEl.textContent = (Object.prototype.hasOwnProperty.call(msgs, data.error) ? msgs[data.error] : "クーポンコードを確認できませんでした。") + "（CPN-09）";
     }
   } catch (e) {
     resultEl.className = "result-text error";
-    resultEl.textContent = "❌ 通信エラー";
+    resultEl.textContent = "通信できませんでした。通信状態をご確認ください。（CPN-06）";
   }
 });
 
@@ -1339,7 +1342,8 @@ async function loadMyCoupons() {
     const res = await fetch(`${API_BASE}/my-coupons?device_id=${encodeURIComponent(DEVICE_ID)}`);
     if (!res.ok) throw new Error("coupon HTTP " + res.status);
     const data = await res.json();
-    if (!Array.isArray(data.coupons) || data.coupons.length === 0) {
+    if (!Array.isArray(data.coupons)) throw new Error("invalid coupons response");
+    if (data.coupons.length === 0) {
       area.style.display = "none";
       return;
     }
@@ -1368,7 +1372,8 @@ async function loadMyCoupons() {
     });
   } catch (e) {
     console.warn("loadMyCoupons failed:", e);
-    area.style.display = "none";
+    area.style.display = "block";
+    list.innerHTML = '<p class="result-text error">保有クーポンを確認できませんでした。通信状態をご確認ください。（CPN-13）</p>';
   }
 }
 
@@ -1389,11 +1394,11 @@ async function useMyCoupon(code, couponId) {
     if (res.ok && data.ok) {
       alert("✅ 使用済みにしました！");
     } else {
-      alert("❌ " + (data.error || "使用状況を確認してください"));
+      alert("クーポンの使用状況をご確認ください。（CPN-08）");
     }
     await loadMyCoupons();
   } catch (e) {
-    alert("通信結果を確認できませんでした。クーポン一覧を更新してご確認ください。");
+    alert("通信結果を確認できませんでした。クーポン一覧を更新してご確認ください。（CPN-07）");
     await loadMyCoupons();
   } finally {
     fiCouponUseBusy = false;
@@ -1468,7 +1473,7 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
         } catch (e) {
           console.error("QR check-in failed:", e);
           resultEl.className = "result-text error";
-          resultEl.textContent = "❌ 来店受付処理でエラーが発生しました";
+          resultEl.textContent = "来店受付処理を確認できませんでした。店舗にご確認ください。（VIS-01）";
         } finally {
           qrProcessing = false;
         }
@@ -1484,8 +1489,8 @@ document.getElementById("qr-start-btn").addEventListener("click", async () => {
     }
     resultEl.className = "result-text error";
     resultEl.textContent = window.Html5Qrcode
-      ? "❌ カメラを起動できませんでした。カメラ権限を確認してください。"
-      : "❌ QRスキャナーの読み込みに失敗しました";
+      ? "カメラを起動できませんでした。カメラの許可を確認してください。（QR-01）"
+      : "QR読み取りを開始できませんでした。アプリを再起動してください。（QR-02）";
     console.warn("QR scanner start failed:", e);
   } finally {
     qrStarting = false;
@@ -1528,14 +1533,14 @@ async function updatePendingCheckinDisplay() {
             }).format(dt) : "日時不明";
           const status = item.status === "rejected" ? "確認が必要" : item.status === "review" ? "店舗確認中" : "仮受付";
           li.textContent = when + " ／ " + status +
-            (item.status === "rejected" && item.error ? " ／ " + item.error : "");
+            (item.status === "rejected" && item.error ? " ／ " + item.error + "（VIS-05）" : "");
           list.appendChild(li);
         });
         details.appendChild(list);
       }
     }
   } catch (_) {
-    el.textContent = "仮受付の保存状態を確認できませんでした";
+    el.textContent = "仮受付の保存状態を確認できませんでした。（VIS-02）";
   }
 }
 
@@ -1561,7 +1566,7 @@ async function processCheckin(qrText, nfcPayload = null, afterStore = null) {
   const checkin = window.KanatakeOfflineCheckin;
   if (!checkin) {
     resultEl.className = "result-text error";
-    resultEl.textContent = "❌ 来店受付機能を読み込めませんでした";
+    resultEl.textContent = "来店受付機能を読み込めませんでした。アプリを再起動してください。（VIS-03）";
     return;
   }
   resultEl.className = "result-text loading";
@@ -1578,7 +1583,9 @@ async function processCheckin(qrText, nfcPayload = null, afterStore = null) {
     });
   } catch (e) {
     resultEl.className = "result-text error";
-    resultEl.textContent = "❌ " + (e.message || "仮受付を保存できませんでした");
+    const known = ["仮受付の保存領域を利用できません","来店記録がありません","受付方法が不正です","QRコードの内容を読み取れませんでした","NFCタグを読み取れませんでした","端末IDを取得できませんでした","タグをもう一度読み取ってください","未確定の来店記録が多すぎます。通信回復後に再度お試しください"];
+    const reason = known.includes(e?.message) ? e.message : "仮受付を保存できませんでした。店舗にご確認ください。";
+    resultEl.textContent = reason + "（VIS-04）";
     return;
   }
 
@@ -1611,7 +1618,7 @@ async function processCheckin(qrText, nfcPayload = null, afterStore = null) {
       resultEl.textContent = "店舗で確認中です。ポイントはまだ加算されていません。";
     } else if (rejected) {
       resultEl.className = "result-text error";
-      resultEl.textContent = "❌ サーバーで受付できませんでした: " + rejected.error;
+      resultEl.textContent = "サーバーで受付できませんでした。仮受付の記録をご確認ください。（VIS-05）";
     } else {
       resultEl.className = "result-text success";
       resultEl.textContent = queued.duplicate ?
@@ -1661,7 +1668,7 @@ async function loadReviews() {
       </div>
     `).join("");
   } catch (e) {
-    el.innerHTML = '<p class="loading-text">読み込みに失敗しました</p>';
+    el.innerHTML = '<p class="loading-text">読み込みに失敗しました。通信状態をご確認ください。（REV-03）</p>';
   }
 }
 
@@ -1696,11 +1703,11 @@ document.getElementById("review-submit-btn").addEventListener("click", async () 
     } else {
       resultEl.className = "result-text error";
       const msgs = { "one review per day": "1日1件まで投稿できます" };
-      resultEl.textContent = "❌ " + (msgs[data.error] || data.error);
+      resultEl.textContent = (Object.prototype.hasOwnProperty.call(msgs, data.error) ? msgs[data.error] : "口コミを投稿できませんでした。") + "（REV-01）";
     }
   } catch (e) {
     resultEl.className = "result-text error";
-    resultEl.textContent = "❌ 通信エラー";
+    resultEl.textContent = "通信できませんでした。通信状態をご確認ください。（REV-02）";
   }
 });
 
@@ -1759,14 +1766,14 @@ document.getElementById("birth-month-btn").addEventListener("click", async () =>
     } else {
       resultEl.className = "result-text error";
       if (data.error === "birth_month already set") {
-        resultEl.textContent = "❌ 誕生月は変更できません";
+        resultEl.textContent = "誕生月は変更できません。（BDAY-01）";
       } else {
-        resultEl.textContent = "❌ " + (data.error || "エラーが発生しました");
+        resultEl.textContent = "誕生月を登録できませんでした。（BDAY-01）";
       }
     }
   } catch (e) {
     resultEl.className = "result-text error";
-    resultEl.textContent = "❌ 通信エラー";
+    resultEl.textContent = "通信できませんでした。通信状態をご確認ください。（BDAY-02）";
   }
 });
 
@@ -1791,7 +1798,7 @@ async function loadCheckinHistory() {
       </div>
     `).join("");
   } catch (e) {
-    el.innerHTML = '<p class="loading-text">読み込みに失敗しました</p>';
+    el.innerHTML = '<p class="loading-text">読み込みに失敗しました。通信状態をご確認ください。（VIS-06）</p>';
   }
 }
 
@@ -1822,7 +1829,7 @@ document.getElementById("cache-clear-btn").addEventListener("click", async () =>
     resultEl.textContent = "✅ キャッシュをクリアしました";
   } catch (e) {
     resultEl.className = "result-text error";
-    resultEl.textContent = "❌ クリアに失敗しました";
+    resultEl.textContent = "キャッシュを削除できませんでした。（CACHE-01）";
   }
 });
 
@@ -1835,7 +1842,7 @@ async function doPushRegister() {
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
       statusEl.className = "result-text error";
-      statusEl.textContent = "❌ このブラウザはプッシュ通知に対応していません";
+      statusEl.textContent = "このブラウザはプッシュ通知に対応していません。（PUSH-01）";
       return;
     }
 
@@ -1856,7 +1863,7 @@ async function doPushRegister() {
     var vapidKey = await getVapidPublicKey();
     if (!vapidKey) {
       statusEl.className = "result-text error";
-      statusEl.textContent = "❌ VAPID キーの取得に失敗しました";
+      statusEl.textContent = "通知の準備に失敗しました。通信状態を確認してください。（PUSH-02）";
       return;
     }
 
@@ -1888,7 +1895,7 @@ async function doPushRegister() {
   } catch (e) {
     console.warn("push register error:", e);
     statusEl.className = "result-text error";
-    statusEl.textContent = "❌ 通知の登録に失敗しました";
+    statusEl.textContent = "通知を登録できませんでした。通知の許可や通信状態をご確認ください。（PUSH-03）";
   }
 }
 
