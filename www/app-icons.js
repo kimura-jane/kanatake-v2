@@ -35,7 +35,7 @@
         selectIcon(result.name);
       } catch {
         status.hidden = false;
-        status.textContent = 'アイコンを変更できませんでした。もう一度お試しください。';
+        status.textContent = 'アイコンを変更できませんでした。もう一度お試しください。（ICON-01）';
       } finally {
         changing = false;
         grid.removeAttribute('aria-busy');
