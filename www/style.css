@@ -1345,3 +1345,41 @@ html, body {
   outline-offset: 3px;
   border-radius: 6px;
 }
+
+/* 操作アイコンと設定の読みやすさ */
+.nav-icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+body.kanatake-friendly .section-title::after {
+  display: none;
+}
+.menu-hotspot, .menu-noriben-item {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.menu-noriben-item {
+  min-width: 0;
+  width: 100%;
+  display: block;
+}
+.device-id-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.device-id-row .device-id-text {
+  flex: 1;
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#device-id-copy-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+#device-id-copy-result:empty {
+  display: none;
+}
