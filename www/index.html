@@ -75,9 +75,9 @@
         <h2 class="section-title">📅 出店カレンダー</h2>
         <div class="calendar">
           <div class="calendar-header">
-            <button class="calendar-nav" id="prevMonth">◀</button>
+            <button class="calendar-nav" id="prevMonth" aria-label="前の月">◀</button>
             <h3 class="calendar-title" id="calendarTitle"></h3>
-            <button class="calendar-nav" id="nextMonth">▶</button>
+            <button class="calendar-nav" id="nextMonth" aria-label="次の月">▶</button>
           </div>
           <div class="calendar-grid" id="calendarGrid"></div>
         </div>
@@ -128,29 +128,29 @@
         <div class="menu-map-wrap" id="menuMapWrap">
           <img src="https://raw.githubusercontent.com/kimura-jane/kanatake-v2/main/gazo/IMG_5227.jpeg"
                alt="おにぎり屋かなたけ メニュー" class="menu-map-img" id="menuMapImg">
-          <div class="menu-hotspot" style="left:1%;top:15%;width:32%;height:27%;" data-menu="IMG_5220" data-name="小松菜と炙り鮭チーズ"></div>
-          <div class="menu-hotspot" style="left:34%;top:15%;width:32%;height:27%;" data-menu="IMG_5221" data-name="山わさびとクリームチーズ"></div>
-          <div class="menu-hotspot" style="left:67%;top:15%;width:32%;height:27%;" data-menu="IMG_5222" data-name="ダブル昆布"></div>
-          <div class="menu-hotspot" style="left:1%;top:42%;width:32%;height:26%;" data-menu="IMG_5223" data-name="梅きんぴらごぼう"></div>
-          <div class="menu-hotspot" style="left:34%;top:42%;width:32%;height:26%;" data-menu="IMG_5224" data-name="大葉みそ"></div>
-          <div class="menu-hotspot" style="left:67%;top:42%;width:32%;height:26%;" data-menu="IMG_5226" data-name="じゃがいもとカレーそぼろ"></div>
-          <div class="menu-hotspot" style="left:1%;top:68%;width:49%;height:13%;" data-menu="IMG_5231" data-name="本日の限定みそ汁"></div>
-          <div class="menu-hotspot" style="left:51%;top:68%;width:48%;height:13%;" data-menu="IMG_5230" data-name="ポリ茶瓶（お茶）"></div>
-          <div class="menu-hotspot" style="left:1%;top:81%;width:49%;height:14%;" data-menu="IMG_5228" data-name="女神の玄米だんご"></div>
+          <button type="button" class="menu-hotspot" style="left:1%;top:15%;width:32%;height:27%;" data-menu="IMG_5220" data-name="小松菜と炙り鮭チーズ" aria-label="小松菜と炙り鮭チーズの写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:34%;top:15%;width:32%;height:27%;" data-menu="IMG_5221" data-name="山わさびとクリームチーズ" aria-label="山わさびとクリームチーズの写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:67%;top:15%;width:32%;height:27%;" data-menu="IMG_5222" data-name="ダブル昆布" aria-label="ダブル昆布の写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:1%;top:42%;width:32%;height:26%;" data-menu="IMG_5223" data-name="梅きんぴらごぼう" aria-label="梅きんぴらごぼうの写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:34%;top:42%;width:32%;height:26%;" data-menu="IMG_5224" data-name="大葉みそ" aria-label="大葉みその写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:67%;top:42%;width:32%;height:26%;" data-menu="IMG_5226" data-name="じゃがいもとカレーそぼろ" aria-label="じゃがいもとカレーそぼろの写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:1%;top:68%;width:49%;height:13%;" data-menu="IMG_5231" data-name="本日の限定みそ汁" aria-label="本日の限定みそ汁の写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:51%;top:68%;width:48%;height:13%;" data-menu="IMG_5230" data-name="ポリ茶瓶（お茶）" aria-label="ポリ茶瓶（お茶）の写真を拡大"></button>
+          <button type="button" class="menu-hotspot" style="left:1%;top:81%;width:49%;height:14%;" data-menu="IMG_5228" data-name="女神の玄米だんご" aria-label="女神の玄米だんごの写真を拡大"></button>
         </div>
 
         <div class="menu-noriben">
           <h3 class="menu-noriben-title">🍱 のり弁</h3>
           <div class="menu-noriben-grid">
-            <div class="menu-noriben-item" data-menu="IMG_5232" data-name="のり弁①">
+            <button type="button" class="menu-noriben-item" data-menu="IMG_5232" data-name="のり弁①" aria-label="のり弁①の写真を拡大">
               <img src="https://raw.githubusercontent.com/kimura-jane/kanatake-v2/main/gazo/IMG_5232.jpeg" alt="のり弁①" loading="lazy">
-            </div>
-            <div class="menu-noriben-item" data-menu="IMG_5233" data-name="のり弁②">
+            </button>
+            <button type="button" class="menu-noriben-item" data-menu="IMG_5233" data-name="のり弁②" aria-label="のり弁②の写真を拡大">
               <img src="https://raw.githubusercontent.com/kimura-jane/kanatake-v2/main/gazo/IMG_5233.jpeg" alt="のり弁②" loading="lazy">
-            </div>
-            <div class="menu-noriben-item" data-menu="IMG_5234" data-name="のり弁③">
+            </button>
+            <button type="button" class="menu-noriben-item" data-menu="IMG_5234" data-name="のり弁③" aria-label="のり弁③の写真を拡大">
               <img src="https://raw.githubusercontent.com/kimura-jane/kanatake-v2/main/gazo/IMG_5234.jpeg" alt="のり弁③" loading="lazy">
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -318,16 +318,16 @@
         <summary class="section-title">🔔 出店通知</summary>
         <label class="settings-option">
           <input type="radio" id="push_off" name="pushOnOff" value="off" checked>
-          <span class="settings-option-text">OFF（通知しない）</span>
+          <span class="settings-option-text">通知しない</span>
         </label>
         <label class="settings-option">
           <input type="radio" id="push_on" name="pushOnOff" value="on">
-          <span class="settings-option-text">ON（通知する）</span>
+          <span class="settings-option-text">通知する</span>
         </label>
 
         <div id="pushSettingsDetail" style="display:none;">
           <div class="settings-card">
-            <p class="settings-card-title">⏰ 通知する時間</p>
+            <p class="settings-card-title">通知する時間</p>
             <label class="settings-option">
               <input type="radio" name="notifyHour" value="18">
               <span class="settings-option-text">前日 18:00 に通知</span>
@@ -339,7 +339,7 @@
           </div>
 
           <div class="settings-card">
-            <p class="settings-card-title">📍 通知する出店場所</p>
+            <p class="settings-card-title">通知する出店場所</p>
             <label class="settings-option">
               <input type="radio" id="place_all" name="placeMode" value="all" checked>
               <span class="settings-option-text">すべての出店を通知する</span>
@@ -366,10 +366,6 @@
                 <input type="checkbox" class="placeChk" value="dynam_togasaki">
                 <span class="settings-option-text">ダイナム戸ケ崎</span>
               </label>
-            </div>
-            <div class="settings-note">
-              <span class="settings-note-icon">💡</span>
-              <span>「場所を選んで通知」を選ぶと、個別の場所を選べます</span>
             </div>
           </div>
         </div>
@@ -400,7 +396,6 @@
 
       <div class="section-card">
         <h2 class="section-title">📤 シェア</h2>
-        <p class="settings-desc">おにぎり屋かなたけをシェアしよう！</p>
         <div class="share-buttons">
           <button class="btn btn-share btn-x" id="share-x-btn">𝕏 でシェア</button>
           <button class="btn btn-share btn-line" id="share-line-btn">LINE でシェア</button>
@@ -416,16 +411,21 @@
       </div>
 
       <div class="section-card">
-        <h2 class="section-title">🔧 メンテナンス</h2>
-        <p class="settings-desc">表示がおかしいときはキャッシュをクリアしてください</p>
-        <button class="btn btn-secondary btn-full" id="cache-clear-btn">🗑️ キャッシュクリア</button>
+        <h2 class="section-title">🔧 表示の不具合</h2>
+        <p class="settings-desc">画面の表示が更新されないときにお試しください。</p>
+        <button class="btn btn-secondary btn-full" id="cache-clear-btn">キャッシュを削除</button>
         <p id="cache-clear-result" class="result-text"></p>
       </div>
 
       <div class="section-card">
         <h2 class="section-title">ℹ️ アプリ情報</h2>
         <p class="app-info-text">おにぎり屋かなたけ v1.4.1</p>
-        <p class="app-info-text">端末ID: <span id="device-id-display" class="device-id-text"></span></p>
+        <p class="app-info-text">端末ID</p>
+        <div class="device-id-row">
+          <span id="device-id-display" class="device-id-text"></span>
+          <button type="button" class="btn btn-secondary" id="device-id-copy-btn" aria-label="端末IDをコピー">コピー</button>
+        </div>
+        <p id="device-id-copy-result" class="result-text" role="status" aria-live="polite"></p>
       </div>
     </section>
 
@@ -433,11 +433,11 @@
 
   <nav class="bottom-nav">
     <button class="nav-btn active" data-page="home">
-      <span class="nav-icon">🏠</span>
+      <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6"/></svg></span>
       <span class="nav-label">ホーム</span>
     </button>
     <button class="nav-btn" data-page="coupon">
-      <span class="nav-icon">🎫</span>
+      <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v5a2 2 0 0 0 0 4v5H4v-5a2 2 0 0 0 0-4V5ZM14 5v2m0 3v1m0 2v1m0 3v2"/></svg></span>
       <span class="nav-label">クーポン</span>
     </button>
     <button class="nav-btn nav-qr" data-page="qr">
@@ -445,11 +445,11 @@
       <span class="nav-label">来店</span>
     </button>
     <button class="nav-btn" data-page="reviews">
-      <span class="nav-icon">💬</span>
+      <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.4-.7L4 21l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01" stroke-width="2.6"/></svg></span>
       <span class="nav-label">口コミ</span>
     </button>
     <button class="nav-btn" data-page="settings">
-      <span class="nav-icon">⚙️</span>
+      <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.2 3-.7 2.5-2 .9-2.3-1.1-2 3.4 1.9 1.8v2.3l-1.9 1.8 2 3.4 2.3-1.1 2 .9.7 2.5h4l.7-2.5 2-.9 2.3 1.1 2-3.4-1.9-1.8v-2.3l1.9-1.8-2-3.4-2.3 1.1-2-.9-.7-2.5z" transform="translate(.8 .7)"/><circle cx="12" cy="12" r="3"/></svg></span>
       <span class="nav-label">設定</span>
     </button>
   </nav>
@@ -504,6 +504,41 @@
       result.className = 'result-text error';
     }
     setTimeout(() => { result.textContent = ''; result.className = 'result-text'; }, 3000);
+  });
+})();
+
+// 端末IDを利用者自身の操作でコピーする（外部送信なし）
+(function(){
+  const btn = document.getElementById('device-id-copy-btn');
+  const value = document.getElementById('device-id-display');
+  const result = document.getElementById('device-id-copy-result');
+  btn.addEventListener('click', async () => {
+    const id = value.textContent.trim();
+    if (!id) {
+      result.textContent = '端末IDを読み込み中です。';
+      return;
+    }
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(id);
+      result.textContent = 'コピーしました';
+    } catch {
+      const input = document.createElement('textarea');
+      input.value = id;
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      input.setAttribute('readonly', '');
+      document.body.appendChild(input);
+      let copied = false;
+      try {
+        input.select();
+        input.setSelectionRange(0, id.length);
+        copied = document.execCommand('copy');
+      } catch {} finally {
+        input.remove();
+      }
+      result.textContent = copied ? 'コピーしました' : '端末IDを長押ししてコピーしてください。';
+    }
   });
 })();
 </script>
