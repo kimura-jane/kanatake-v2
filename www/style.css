@@ -1383,3 +1383,51 @@ body.kanatake-friendly .section-title::after {
 #device-id-copy-result:empty {
   display: none;
 }
+
+/* 店舗らしい素朴な表示：ページを区切り、内側の重複したカードを整理 */
+body.kanatake-friendly .page {
+  background-image: none;
+}
+body.kanatake-friendly .section-card,
+body.kanatake-friendly .qr-container {
+  border-width: 1px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+body.kanatake-friendly .section-title {
+  border-bottom-style: solid;
+  border-bottom-width: 1px;
+}
+body.kanatake-friendly #page-settings .settings-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+body.kanatake-friendly .settings-option,
+body.kanatake-friendly .menu-notice,
+body.kanatake-friendly .kt-appearance .kt-font-option {
+  border-radius: 8px;
+  box-shadow: none;
+}
+body.kanatake-friendly .financie-card {
+  background: var(--kanatake-white);
+}
+body.kanatake-friendly .btn-primary,
+body.kanatake-friendly .btn-financie {
+  box-shadow: none;
+}
+body.kanatake-friendly #sales-board-section,
+body.kanatake-friendly #notices-area {
+  border-top-width: 1px;
+}
+body.kanatake-friendly #sales-board-section img,
+body.kanatake-friendly .coupon-show-card,
+body.kanatake-friendly .my-coupon-card {
+  border-radius: 8px;
+  box-shadow: none;
+}
+#points-load-status:empty { display: none; }
+
+#sales-board-image[hidden] { display: none !important; }

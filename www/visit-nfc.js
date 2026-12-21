@@ -89,14 +89,25 @@ async function scan(){
       // Keep a completed native read even if visibility changed during delivery.
       const payload=event?.source==="ios_reader"&&parseTagUrl(event.url,event.uid||"","ios_reader");
       if(!payload){
-        message.textContent="お店のタグをもう一度読み取ってください";
+        message.textContent="お店のタグをもう一度読み取ってください。（NFC-20）";
         return;
       }
       message.textContent="タグを読み取りました";
       await dispatch(payload);
     }catch(error){
       if(stamp!==nativeEpoch||!active||!nfcEnabled())return;
-      message.textContent=error?.code==="NFC02"?"読み取りをキャンセルしました":"タグを1枚だけ近づけて、もう一度お試しください";
+      const code = error?.code;
+      const messages = {
+        NFC01:"NFCを利用できません。", NFC03:"読み取り時間が経過しました。もう一度お試しください。",
+        NFC04:"タグを1枚だけ近づけてください。", NFC05:"対応する店舗のタグを読み取ってください。",
+        NFC06:"タグとの通信に失敗しました。", NFC07:"タグを読み取れませんでした。",
+        NFC08:"タグの内容を確認できませんでした。", NFC09:"店舗のタグを読み取ってください。",
+        NFC10:"タグの内容を確認できませんでした。", NFC11:"店舗のタグをもう一度読み取ってください。",
+        NFC12:"読み取りが中断されました。", NFC14:"読み取り中です。少しお待ちください。"
+      };
+      message.textContent = code === "NFC02" ? "読み取りをキャンセルしました" :
+        Object.prototype.hasOwnProperty.call(messages, code) ? messages[code] + "（" + code + "）" :
+        "NFCを読み取れませんでした。もう一度お試しください。（NFC-99）";
     }finally{
       button.disabled=false;
       manualOpen=false;nativeTask=null;render();
@@ -115,18 +126,18 @@ async function scan(){
     instance.addEventListener("reading",event=>{
       if(myGeneration!==generation||!active||!nfcEnabled()||busy)return;
       const records=event.message.records;
-      if(records.length!==1||records[0].recordType!=="url")return;
+      if(records.length!==1||records[0].recordType!=="url"){el("nfc-visit-message").textContent="店舗のNFCタグを読み取ってください。（NFC-20）";return;}
       const raw=new TextDecoder().decode(records[0].data);
       const payload=parseTagUrl(raw,event.serialNumber,"android_webnfc");
       if(payload)dispatch(payload).catch(()=>{});
-      else el("nfc-visit-message").textContent="店舗のNFCタグを読み取ってください。";
+      else el("nfc-visit-message").textContent="店舗のNFCタグを読み取ってください。（NFC-20）";
     });
-    instance.addEventListener("readingerror",()=>{if(myGeneration===generation)el("nfc-visit-message").textContent="もう一度タグにタッチしてください。";});
+    instance.addEventListener("readingerror",()=>{if(myGeneration===generation)el("nfc-visit-message").textContent="もう一度タグにタッチしてください。（NFC-22）";});
     await instance.scan({signal:ctl.signal});
     if(myGeneration!==generation||!active){ctl.abort();return;}
     scanning=true;el("nfc-visit-message").textContent="お店のマークにスマホをタッチ";
   }catch{
-    if(myGeneration===generation){el("nfc-visit-message").textContent="NFCをオンにして読み取りを開始してください。";ctl.abort();controller=null;reader=null;}
+    if(myGeneration===generation){el("nfc-visit-message").textContent="NFCをオンにして読み取りを開始してください。（NFC-23）";ctl.abort();controller=null;reader=null;}
   }finally{if(myGeneration===generation){starting=false;render();}}
 }
 async function prepareQr(){
