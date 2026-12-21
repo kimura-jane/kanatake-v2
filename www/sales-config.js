@@ -345,11 +345,11 @@ window.KANATAKE_SALES_API_BASE =
   var settings = document.getElementById('page-settings');
   if (!settings || document.getElementById('kanatake-appearance')) return;
 
-  var panel = document.createElement('div');
+  var panel = document.createElement('details');
   panel.id = 'kanatake-appearance';
-  panel.className = 'section-card kt-appearance';
+  panel.className = 'section-card kt-appearance settings-disclosure';
   panel.innerHTML = `
-    <h2 class="section-title">🎨 見た目の設定</h2>
+    <summary class="section-title">🎨 見た目の設定</summary>
     <p class="settings-desc">フォントとテーマカラーを選べます。変更はすぐ反映されます。</p>
     <div class="settings-card">
       <p class="settings-card-title">フォント</p>
