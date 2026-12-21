@@ -71,6 +71,10 @@
     }
     .issue-mode-radios input[type="radio"] { width: auto; margin: 0 4px 0 0; }
     .issue-mode-desc { font-size: 11px; color: #888; margin-top: 4px; }
+    .error-code-list { list-style: none; }
+    .error-code-list li[hidden] { display: none; }
+    .error-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #333; }
+    .error-guide { font-size: 13px; line-height: 1.6; margin: 5px 0 10px; color: #555; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -95,6 +99,7 @@
       <button class="tab-btn" data-tab="products">商品管理</button>
       <button class="tab-btn" data-tab="sales">販売状況</button>
       <button class="tab-btn" data-tab="points">⭐ ポイント</button>
+      <button class="tab-btn" data-tab="errors">エラーコード</button>
     </div>
 
     <!-- 口コミ管理 -->
@@ -293,6 +298,79 @@
       </div>
     </div>
 
+    <!-- エラーコード参照（iPhone / Android） -->
+    <div class="tab-content" id="tab-errors">
+      <div class="card">
+        <h2>エラーコード一覧</h2>
+        <p class="error-guide">問い合わせ時はコード、画面のエラー本文、アプリのバージョン、端末機種を確認してください。来店や特典の操作は端末ID・履歴も確認してください。</p>
+        <p class="error-guide">コードは操作の分類です。発生履歴の自動収集ではありません。</p>
+        <label class="form-label" for="error-code-search">コード・内容で検索</label>
+        <input type="search" id="error-code-search" placeholder="例：VIS-05、NFC、クーポン" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <p id="error-code-count" class="item-meta" aria-live="polite">59件</p>
+        <ul id="error-code-list" class="error-code-list">
+          <li class="item"><strong class="error-code">QR-01</strong>　カメラ起動失敗<p class="error-guide">端末のカメラ権限を確認。</p></li>
+          <li class="item"><strong class="error-code">QR-02</strong>　QR読み取り開始失敗<p class="error-guide">アプリを再起動し、再度読み取りを開始。</p></li>
+          <li class="item"><strong class="error-code">NFC01</strong>　NFC利用不可（iPhone）<p class="error-guide">対応端末か確認。NFCの利用条件を確認。</p></li>
+          <li class="item"><strong class="error-code">NFC03</strong>　NFC読み取り時間切れ（iPhone）<p class="error-guide">タグを近づけて再試行。</p></li>
+          <li class="item"><strong class="error-code">NFC04</strong>　複数タグを検出（iPhone）<p class="error-guide">他のタグを離して1枚だけ読み取る。</p></li>
+          <li class="item"><strong class="error-code">NFC05</strong>　対応外のタグ（iPhone）<p class="error-guide">店舗の正式なタグか確認。</p></li>
+          <li class="item"><strong class="error-code">NFC06</strong>　タグとの通信失敗（iPhone）<p class="error-guide">タグを動かさず再試行。別端末でも確認。</p></li>
+          <li class="item"><strong class="error-code">NFC07</strong>　タグ読み取り失敗（iPhone）<p class="error-guide">タグの破損や読み取り位置を確認。</p></li>
+          <li class="item"><strong class="error-code">NFC08</strong>　タグ内容の確認失敗（iPhone）<p class="error-guide">正式なタグか確認。管理画面のNFCタグ管理と照合。</p></li>
+          <li class="item"><strong class="error-code">NFC09</strong>　店舗タグの確認失敗（iPhone）<p class="error-guide">店舗の正式なタグを使用。</p></li>
+          <li class="item"><strong class="error-code">NFC10</strong>　タグ内容の確認失敗（iPhone）<p class="error-guide">登録したタグと書き込み状態を確認。</p></li>
+          <li class="item"><strong class="error-code">NFC11</strong>　タグ読み取りの再試行が必要（iPhone）<p class="error-guide">店舗タグを再度読み取る。</p></li>
+          <li class="item"><strong class="error-code">NFC12</strong>　読み取り中断（iPhone）<p class="error-guide">画面を開いた状態で再試行。</p></li>
+          <li class="item"><strong class="error-code">NFC14</strong>　読み取り中（iPhone）<p class="error-guide">処理が終わってから再試行。</p></li>
+          <li class="item"><strong class="error-code">NFC-20</strong>　店舗タグの内容を確認できない<p class="error-guide">店舗の正式なタグか確認。別端末でも再現するか確認。</p></li>
+          <li class="item"><strong class="error-code">NFC-21</strong>　NFC受付処理失敗<p class="error-guide">端末IDと来店履歴を確認してから再試行。</p></li>
+          <li class="item"><strong class="error-code">NFC-22</strong>　Web NFC読み取りエラー<p class="error-guide">タグと端末の位置、NFC設定を確認。</p></li>
+          <li class="item"><strong class="error-code">NFC-23</strong>　Web NFC開始失敗<p class="error-guide">端末のNFC設定とブラウザの許可を確認。</p></li>
+          <li class="item"><strong class="error-code">NFC-24</strong>　Web NFC権限拒否<p class="error-guide">ブラウザのサイト設定でNFCを許可。</p></li>
+          <li class="item"><strong class="error-code">NFC-99</strong>　その他のNFC読み取り失敗<p class="error-guide">端末機種、OS、操作時の画面を確認。</p></li>
+          <li class="item"><strong class="error-code">VIS-01</strong>　来店受付処理の確認失敗<p class="error-guide">端末ID、来店履歴、仮受付を確認。付与済みなら追加しない。</p></li>
+          <li class="item"><strong class="error-code">VIS-02</strong>　仮受付の保存状態確認失敗<p class="error-guide">端末の保存領域を確認。未送信記録がないか確認し、データ削除は避ける。</p></li>
+          <li class="item"><strong class="error-code">VIS-03</strong>　来店受付機能の読み込み失敗<p class="error-guide">アプリを再起動。アプリのバージョンを確認。</p></li>
+          <li class="item"><strong class="error-code">VIS-04</strong>　仮受付の保存・入力検証失敗<p class="error-guide">エラーの本文、端末ID、仮受付を確認。</p></li>
+          <li class="item"><strong class="error-code">VIS-05</strong>　サーバーによる来店受付拒否<p class="error-guide">端末ID、来店履歴、仮受付の拒否理由、管理画面の来店記録を確認。</p></li>
+          <li class="item"><strong class="error-code">VIS-06</strong>　来店履歴の取得失敗<p class="error-guide">通信回復後に再取得。端末IDを確認。</p></li>
+          <li class="item"><strong class="error-code">PTS-01</strong>　最新ポイントの取得失敗<p class="error-guide">通信回復後に再取得。端末情報検索で残高を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-01</strong>　特典操作の準備失敗<p class="error-guide">アプリを再起動し、前回の操作状態を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-02</strong>　特典操作の通信結果不明<p class="error-guide">保存済みの受付番号で前回の操作を再確認。新規発行や再使用を避ける。</p></li>
+          <li class="item"><strong class="error-code">CPN-03</strong>　特典操作のサーバー応答不明<p class="error-guide">前回の操作を再確認。発行・使用履歴を照合。</p></li>
+          <li class="item"><strong class="error-code">CPN-04</strong>　初回・誕生月クーポン取得の確認失敗<p class="error-guide">端末情報とクーポンの取得状態を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-05</strong>　初回・誕生月クーポン取得の通信結果不明<p class="error-guide">通信回復後に取得状態を確認。重複発行しない。</p></li>
+          <li class="item"><strong class="error-code">CPN-06</strong>　クーポンコード送信の通信失敗<p class="error-guide">通信回復後に保有クーポン、コードの利用状況を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-07</strong>　クーポン使用の通信結果不明<p class="error-guide">保有クーポンと管理画面の使用状況を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-08</strong>　クーポン使用状況の確認失敗<p class="error-guide">クーポンの使用履歴を照合。使用済みなら再使用しない。</p></li>
+          <li class="item"><strong class="error-code">CPN-09</strong>　クーポンコードの確認失敗<p class="error-guide">画面の本文とコードの有効期限・利用状態を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-10</strong>　保存済み特典操作の読み込み失敗<p class="error-guide">端末の保存状態を確認。未確定操作がある場合はデータ削除を避ける。</p></li>
+          <li class="item"><strong class="error-code">CPN-11</strong>　特典操作の確認失敗<p class="error-guide">前回の操作状態と管理画面の履歴を確認。</p></li>
+          <li class="item"><strong class="error-code">CPN-12</strong>　特典の状態更新（確認案内）<p class="error-guide">更新された特典とポイントを確認。必ずしも障害ではない。</p></li>
+          <li class="item"><strong class="error-code">CPN-13</strong>　保有クーポン一覧の取得失敗<p class="error-guide">通信回復後に再取得。クーポンがないとは限らない。</p></li>
+          <li class="item"><strong class="error-code">NOTICE-01</strong>　お知らせ取得失敗<p class="error-guide">通信状態とお知らせAPIの応答を確認。</p></li>
+          <li class="item"><strong class="error-code">MAP-01</strong>　地図の読み込み失敗<p class="error-guide">通信状態を確認。代わりに出店一覧を利用。</p></li>
+          <li class="item"><strong class="error-code">REV-01</strong>　口コミ投稿拒否・失敗<p class="error-guide">エラー本文と同日の投稿有無を確認。</p></li>
+          <li class="item"><strong class="error-code">REV-02</strong>　口コミ投稿の通信失敗<p class="error-guide">通信回復後に投稿済みか確認。</p></li>
+          <li class="item"><strong class="error-code">REV-03</strong>　口コミ一覧取得失敗<p class="error-guide">通信状態と口コミAPIを確認。</p></li>
+          <li class="item"><strong class="error-code">BDAY-01</strong>　誕生月登録の拒否・失敗<p class="error-guide">登録済みか端末情報で確認。誕生月は原則変更不可。</p></li>
+          <li class="item"><strong class="error-code">BDAY-02</strong>　誕生月登録の通信失敗<p class="error-guide">通信回復後に登録状態を確認。</p></li>
+          <li class="item"><strong class="error-code">PUSH-01</strong>　ブラウザの通知非対応<p class="error-guide">対応するアプリ・ブラウザか確認。</p></li>
+          <li class="item"><strong class="error-code">PUSH-02</strong>　通知の準備失敗<p class="error-guide">通信状態と通知の初期化を確認。</p></li>
+          <li class="item"><strong class="error-code">PUSH-03</strong>　通知登録失敗<p class="error-guide">通知権限、通信状態を確認。</p></li>
+          <li class="item"><strong class="error-code">PUSH-04</strong>　通知許可が必要<p class="error-guide">端末・ブラウザの通知許可を確認。</p></li>
+          <li class="item"><strong class="error-code">PUSH-05</strong>　通知設定の通信失敗<p class="error-guide">通信回復後に通知設定を確認。</p></li>
+          <li class="item"><strong class="error-code">PUSH-06</strong>　通知設定の保存失敗<p class="error-guide">通信状態と通知設定APIの応答を確認。</p></li>
+          <li class="item"><strong class="error-code">SALE-01</strong>　本日の販売状況の取得失敗<p class="error-guide">販売状況管理と配信状態、APIの応答を確認。</p></li>
+          <li class="item"><strong class="error-code">SALE-02</strong>　販売画像の読み込み失敗<p class="error-guide">販売状況管理の現在の画像、画像URLと配信状態を確認。</p></li>
+          <li class="item"><strong class="error-code">ICON-01</strong>　アプリアイコン変更失敗<p class="error-guide">対応するアプリのバージョン、端末のOSを確認。</p></li>
+          <li class="item"><strong class="error-code">COPY-01</strong>　端末IDのコピー失敗<p class="error-guide">端末IDを長押ししてコピー。</p></li>
+          <li class="item"><strong class="error-code">COPY-02</strong>　招待コード等のコピー失敗<p class="error-guide">表示文字を長押ししてコピー。</p></li>
+          <li class="item"><strong class="error-code">CACHE-01</strong>　キャッシュ削除失敗<p class="error-guide">アプリを再起動。未送信の来店記録や特典操作を消さないよう注意。</p></li>
+        </ul>
+      </div>
+    </div>
+
     <!-- ポイント管理 -->
     <div class="tab-content" id="tab-points">
       <div class="card" id="qr-exception-card">
@@ -416,6 +494,20 @@ document.querySelectorAll(".tabs .tab-btn").forEach(btn => {
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
   });
+});
+
+// ===== エラーコード参照（検索は端末内で完結） =====
+const errorQuery = document.getElementById("error-code-search");
+const errorRows = [...document.querySelectorAll("#error-code-list li")];
+const normalizeErrorSearch = value => value.normalize("NFKC").toUpperCase().replace(/[-‐‑–—−\s]/g, "");
+errorQuery.addEventListener("input", () => {
+  const query = normalizeErrorSearch(errorQuery.value);
+  let count = 0;
+  for (const row of errorRows) {
+    row.hidden = !normalizeErrorSearch(row.textContent).includes(query);
+    if (!row.hidden) count++;
+  }
+  document.getElementById("error-code-count").textContent = count ? count + "件" : "該当するコードがありません";
 });
 
 // ===== 口コミ管理 =====
