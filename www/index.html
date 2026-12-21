@@ -58,7 +58,7 @@
       <!-- 本日のメニュー -->
       <div class="section-card" id="sales-board-section">
         <h2 class="section-title">本日のメニュー</h2>
-        <img id="sales-board-image" alt="本日の販売状況">
+        <img id="sales-board-image" alt="本日の販売状況" hidden>
         <p class="sales-updated" id="sales-board-updated"></p>
       </div>
 
@@ -257,7 +257,8 @@
         <h2 class="section-title">来店ポイント</h2>
         <div class="stamp-card">
           <div class="stamp-grid" id="stamp-grid" aria-hidden="true"></div>
-          <p class="stamp-count"><span id="stamp-current">0</span><span> / 20 ポイント</span></p>
+          <p class="stamp-count"><span id="stamp-current">—</span><span> / 20 ポイント</span></p>
+          <p id="points-load-status" class="result-text error" role="status" aria-live="polite"></p>
           <p class="stamp-reward">20ポイントで「女神のほほえみ」プレゼント！</p>
           <button class="btn btn-primary" id="redeem-btn" style="display:none;">🎁 特典を受け取る</button>
           <p class="coupon-warning" id="coupon-operation-status" aria-live="polite"></p>
@@ -500,7 +501,7 @@
       result.textContent = '✅ 招待コードをコピーしました！';
       result.className = 'result-text success';
     } catch (e) {
-      result.textContent = '⚠️ コピーに失敗しました。長押しで選択してください。';
+      result.textContent = '⚠️ コピーに失敗しました。長押しで選択してください。（COPY-02）';
       result.className = 'result-text error';
     }
     setTimeout(() => { result.textContent = ''; result.className = 'result-text'; }, 3000);
@@ -537,7 +538,7 @@
       } catch {} finally {
         input.remove();
       }
-      result.textContent = copied ? 'コピーしました' : '端末IDを長押ししてコピーしてください。';
+      result.textContent = copied ? 'コピーしました' : '端末IDを長押ししてコピーしてください。（COPY-01）';
     }
   });
 })();
