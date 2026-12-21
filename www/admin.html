@@ -295,34 +295,17 @@
 
     <!-- ポイント管理 -->
     <div class="tab-content" id="tab-points">
-      <div class="card">
-        <h2>🔍 端末情報検索</h2>
-        <p style="font-size:12px; color:#888; margin-bottom:8px;">旧端末の情報を確認できます</p>
-        <input type="text" id="search-device-id" placeholder="端末IDを入力（例: dev_xxxxxxxx）">
-        <button class="btn btn-primary" id="search-device-btn">検索</button>
-        <p id="search-device-msg"></p>
-        <div id="device-info-result"></div>
-      </div>
-
-      <div class="card" id="qr-permission-card">
-        <h2>QR利用許可</h2>
-        <p style="font-size:12px; color:#666; margin-bottom:12px;">QR受付の終了後、NFC非対応の常連客のみ許可してください。</p>
-        <label class="form-label" for="qr-permission-id">端末ID</label>
-        <input type="text" id="qr-permission-id" maxlength="128" placeholder="端末IDを入力" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <label class="form-label" for="qr-permission-note">メモ（任意）</label>
-        <input type="text" id="qr-permission-note" maxlength="200" placeholder="例：NFC非対応">
+      <div class="card" id="qr-exception-card">
+        <h2>QR来店の利用許可</h2>
+        <p>2027年3月1日以降、NFCが使えない機種の方を端末IDで許可できます。</p>
+        <label class="form-label" for="qr-exception-device">端末ID</label>
+        <input type="text" id="qr-exception-device" maxlength="128" placeholder="アプリの設定画面にある端末ID" autocapitalize="off" autocomplete="off" spellcheck="false">
         <div class="item-actions">
-          <button type="button" class="btn btn-primary" id="qr-permission-enable">QRを許可・更新</button>
-          <button type="button" class="btn btn-secondary" id="qr-permission-refresh">一覧更新</button>
+          <button type="button" class="btn btn-primary" id="qr-exception-add" disabled>許可する</button>
+          <button type="button" class="btn btn-secondary" id="qr-exception-refresh">一覧更新</button>
         </div>
-        <p id="qr-permission-msg" role="status" aria-live="polite"></p>
-        <h2>許可端末一覧</h2>
-        <label class="form-label" for="qr-permission-filter">表示</label>
-        <select id="qr-permission-filter">
-          <option value="active">許可中のみ</option>
-          <option value="all">すべて（解除済みを含む）</option>
-        </select>
-        <div id="qr-permission-list"></div>
+        <p id="qr-exception-msg" role="status" aria-live="polite"></p>
+        <div id="qr-exception-list"></div>
       </div>
       <div class="card" id="nfc-tag-card">
         <h2>NFCタグ管理</h2>
@@ -335,7 +318,7 @@
         <label class="form-label" for="nfc-tag-until">受付終了（日本時間）</label>
         <input type="datetime-local" id="nfc-tag-until">
         <div class="item-actions">
-          <button type="button" class="btn btn-primary" id="nfc-tag-register">新規登録</button>
+          <button type="button" class="btn btn-primary" id="nfc-tag-register" disabled>新規登録</button>
           <button type="button" class="btn btn-secondary" id="nfc-tag-refresh">一覧更新</button>
         </div>
         <p id="nfc-tag-msg" role="status" aria-live="polite"></p>
@@ -347,6 +330,15 @@
         </div>
         <div id="nfc-tag-list"></div>
       </div>
+      <div class="card">
+        <h2>🔍 端末情報検索</h2>
+        <p style="font-size:12px; color:#888; margin-bottom:8px;">旧端末の情報を確認できます</p>
+        <input type="text" id="search-device-id" placeholder="端末IDを入力（例: dev_xxxxxxxx）">
+        <button class="btn btn-primary" id="search-device-btn">検索</button>
+        <p id="search-device-msg"></p>
+        <div id="device-info-result"></div>
+      </div>
+
       <div class="card" id="checkin-review-card">
         <h2>来店記録の確認</h2>
         <p style="font-size:12px; color:#666; margin-bottom:12px;">通信遅延・臨時出店などで自動付与されなかった記録です。来店を確認できた場合のみ承認してください。</p>
@@ -423,7 +415,6 @@ document.querySelectorAll(".tabs .tab-btn").forEach(btn => {
     document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-    if (btn.dataset.tab === "points") { loadQrPermissions(); loadCheckinReviews(); loadNfcTags(); }
   });
 });
 
@@ -790,158 +781,52 @@ document.getElementById("search-device-btn").addEventListener("click", async () 
         <tr><td>誕生月</td><td>${data.birth_month ? data.birth_month + "月" : "未登録"}</td></tr>
         <tr><td>誕生日クーポン</td><td>${data.birthday_coupon_used_year ? data.birthday_coupon_used_year + "年に使用済" : "未使用"}</td></tr>
         <tr><td>チェックイン数</td><td>${data.checkin_count} 回</td></tr>
-        <tr><td>QR個別許可</td><td>${data.qr_allowed === true ? "許可中" : data.qr_allowed === false ? "未許可" : "未対応"}</td></tr>
       </table>
     `;
-    const qrButton = document.createElement("button");
-    qrButton.type = "button";
-    qrButton.className = "btn btn-secondary";
-    qrButton.textContent = "QR利用許可を設定";
-    qrButton.addEventListener("click", () => selectQrDevice(data.device_id));
-    resultEl.append(qrButton);
   } catch (e) {
     msgEl.innerHTML = '<span class="msg msg-error">通信エラー</span>';
   }
 });
 
 // ===== ポイント管理：ポイント手動付与 =====
+const adminGrantKey="kanatake_admin_point_grant_v1";
+let grantBusy=false;
 document.getElementById("add-points-btn").addEventListener("click", async () => {
-  const deviceId = document.getElementById("add-points-device-id").value.trim();
-  const amount = parseInt(document.getElementById("add-points-amount").value, 10);
-  const msgEl = document.getElementById("add-points-msg");
-  if (!deviceId) { msgEl.innerHTML = '<span class="msg msg-error">端末IDを入力</span>'; return; }
-  if (!amount || amount < 1 || amount > 20) { msgEl.innerHTML = '<span class="msg msg-error">1〜20の数値を入力</span>'; return; }
-  if (!confirm(`端末「${deviceId}」に ${amount} ポイント付与しますか？`)) return;
-  msgEl.innerHTML = '<span class="msg msg-info">付与中…</span>';
-  try {
-    const res = await fetch(`${API_BASE}/admin/add-points`, {
-      method: "POST", headers: authHeaders(),
-      body: JSON.stringify({ device_id: deviceId, points: amount })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      msgEl.innerHTML = `<span class="msg msg-success">付与完了！ 現在 ${data.current_points} ポイント</span>`;
-      document.getElementById("add-points-device-id").value = "";
-      document.getElementById("add-points-amount").value = "";
-    } else {
-      msgEl.innerHTML = `<span class="msg msg-error">${esc(data.error || "付与に失敗しました")}</span>`;
-    }
-  } catch (e) {
-    msgEl.innerHTML = '<span class="msg msg-error">通信エラー</span>';
+  if(grantBusy)return;
+  const deviceId=document.getElementById("add-points-device-id").value.trim();
+  const amount=Number(document.getElementById("add-points-amount").value);
+  const msgEl=document.getElementById("add-points-msg");
+  if(!deviceId||!Number.isSafeInteger(amount)||amount<1||amount>20){msgEl.textContent="端末IDと1〜20の整数を入力してください。";return;}
+  let pending;
+  try{pending=JSON.parse(localStorage.getItem(adminGrantKey)||"null");}
+  catch{msgEl.textContent="前回操作の状態を確認できません。管理者へお問い合わせください。";return;}
+  if(pending&&(pending.device_id!==deviceId||pending.points!==amount)){msgEl.textContent="前回の付与結果が未確認です。前回と同じ端末ID・付与数で確認してください。";return;}
+  if(!confirm(pending?"前回の付与結果を確認しますか？ 重複加算はされません。":`端末「${deviceId}」に ${amount} ポイント付与しますか？`))return;
+  if(!pending){
+    pending={device_id:deviceId,points:amount,request_id:crypto.randomUUID()};
+    try{localStorage.setItem(adminGrantKey,JSON.stringify(pending));}
+    catch{msgEl.textContent="操作番号を保存できないため付与を中止しました。";return;}
   }
+  grantBusy=true;
+  const btn=document.getElementById("add-points-btn");btn.disabled=true;
+  msgEl.textContent="付与結果を確認中…";
+  try{
+    const capability=await qeRequest();
+    if(capability.admin_grants_v1!==true){msgEl.textContent="安全な付与APIが未反映です。付与は中止しました。";return;}
+    const res=await fetch(API_BASE+"/admin/add-points",{method:"POST",headers:authHeaders(),body:JSON.stringify(pending)});
+    const data=await res.json();
+    if(res.ok&&data.ok===true&&Number.isSafeInteger(data.current_points)){
+      localStorage.removeItem(adminGrantKey);
+      msgEl.textContent="付与確認完了！ 現在 "+data.current_points+" ポイント";
+      document.getElementById("add-points-device-id").value="";
+      document.getElementById("add-points-amount").value="";
+    }else if(res.status===409||res.status===400){
+      localStorage.removeItem(adminGrantKey);
+      msgEl.textContent=data.error||"付与条件を確認してください。";
+    }else msgEl.textContent="結果未確認です。同じ入力でもう一度確認してください。";
+  }catch{msgEl.textContent="結果未確認です。同じ入力でもう一度確認してください。";}
+  finally{grantBusy=false;btn.disabled=false;}
 });
-
- // QR例外端末管理: 店舗管理者のみ。認証には既存のauthHeadersを使用する。
-let qrRows = [];
-let qrBusy = false;
-const qrEl = id => document.getElementById("qr-permission-" + id);
-function qrMessage(message, error = false) {
-  const el = qrEl("msg");
-  el.className = message ? "msg " + (error ? "msg-error" : "msg-success") : "";
-  el.textContent = message;
-}
-function qrSetBusy(busy) {
-  qrBusy = busy;
-  qrEl("card").querySelectorAll("button,input,select").forEach(el => { el.disabled = busy; });
-}
-async function qrRequest(options = {}) {
-  const res = await fetch(API_BASE + "/admin/qr-allowed-devices", {
-    ...options, headers: authHeaders(), cache: "no-store"
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(res.status === 404 && data.code !== "device_not_found"
-    ? "QR管理APIが未公開です。" : res.status === 401 ? "管理者認証が無効です。" : data.error || "通信に失敗しました。");
-  return data;
-}
-function selectQrDevice(id) {
-  if (qrBusy) return;
-  qrEl("id").value = id;
-  qrEl("note").value = qrRows.find(row => row.device_id === id)?.note || "";
-  qrEl("card").scrollIntoView({block:"nearest"});
-  qrEl("id").focus();
-}
-function renderQrPermissions() {
-  const list = qrEl("list");
-  list.replaceChildren();
-  const rows = qrRows.filter(row => qrEl("filter").value === "all" || Number(row.enabled) === 1);
-  if (!rows.length) {
-    list.textContent = "該当する端末はありません。";
-    return;
-  }
-  for (const row of rows) {
-    const active = Number(row.enabled) === 1;
-    const item = document.createElement("div");
-    item.className = "item";
-    const state = document.createElement("strong");
-    state.textContent = active ? "許可中" : "解除済み";
-    const id = document.createElement("p");
-    id.className = "item-body";
-    id.style.overflowWrap = "anywhere";
-    id.textContent = row.device_id;
-    const note = document.createElement("p");
-    note.className = "item-meta";
-    note.style.overflowWrap = "anywhere";
-    note.textContent = row.note || "メモなし";
-    const last = document.createElement("p");
-    last.className = "item-meta";
-    last.textContent = "最終来店：" + adminCheckinDate(row.last_checkin_at);
-    const actions = document.createElement("div");
-    actions.className = "item-actions";
-    const edit = document.createElement("button");
-    edit.type = "button";
-    edit.className = "btn btn-secondary";
-    edit.textContent = "編集";
-    edit.addEventListener("click", () => selectQrDevice(row.device_id));
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "btn " + (active ? "btn-danger" : "btn-primary");
-    toggle.textContent = active ? "許可を解除" : "再許可";
-    toggle.addEventListener("click", () => saveQrPermission(row.device_id, active ? 0 : 1));
-    actions.append(edit, toggle);
-    item.append(state, id, note, last, actions);
-    list.append(item);
-  }
-}
-async function refreshQrRows() {
-  const data = await qrRequest();
-  if (!Array.isArray(data.devices)) throw new Error("許可端末一覧を取得できませんでした。");
-  qrRows = data.devices;
-  renderQrPermissions();
-}
-async function loadQrPermissions() {
-  if (qrBusy) return;
-  qrSetBusy(true);
-  qrMessage("");
-  try { await refreshQrRows(); }
-  catch (e) { qrRows = []; qrEl("list").textContent = "一覧を取得できませんでした。"; qrMessage(e.message, true); }
-  finally { qrSetBusy(false); }
-}
-async function saveQrPermission(id, enabled, note) {
-  if (qrBusy) return;
-  id = id.trim();
-  if (!id || id.length > 128) { qrMessage("端末IDを確認してください。", true); return; }
-  if (!confirm(enabled ? "NFC非対応の常連客としてQR利用を許可しますか？\n" + id : "この端末のQR利用許可を解除しますか？\n" + id)) return;
-  qrSetBusy(true);
-  qrMessage("");
-  let saved = false;
-  try {
-    const body = {device_id:id, enabled};
-    if (typeof note === "string") body.note = note;
-    const result = await qrRequest({method:"POST",body:JSON.stringify(body)});
-    if (result.ok !== true) throw new Error(result.error || "設定を保存できませんでした。");
-    saved = true;
-    // 検索結果の許可表示が古いままにならないよう更新。
-    if (document.getElementById("search-device-id").value.trim() === id) {
-      document.getElementById("search-device-btn").click();
-    }
-    await refreshQrRows();
-    qrMessage(enabled ? "QR利用を許可しました。" : "QR利用許可を解除しました。");
-  } catch(e) { qrMessage(saved ? "設定は保存されました。一覧更新に失敗しました。" : e.message, true); }
-  finally { qrSetBusy(false); }
-}
-qrEl("enable").addEventListener("click", () => saveQrPermission(qrEl("id").value, 1, qrEl("note").value));
-qrEl("refresh").addEventListener("click", loadQrPermissions);
-qrEl("filter").addEventListener("change", renderQrPermissions);
 
 function adminCheckinDate(value) {
   if (typeof value !== "string" || !value) return "なし";
@@ -949,6 +834,153 @@ function adminCheckinDate(value) {
   const date = new Date(normalized);
   return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",dateStyle:"medium",timeStyle:"short"}).format(date) : "不明";
 }
+let nfcTagBusy=false;
+let nfcTagReady=false;
+const tagEl=id=>document.getElementById("nfc-tag-"+id);
+function tagMessage(message,error=false){
+  const el=tagEl("msg");
+  el.className=message?"msg "+(error?"msg-error":"msg-success"):"";
+  el.textContent=message;
+}
+function tagBusy(busy){
+  nfcTagBusy=busy;
+  tagEl("card").querySelectorAll("button,input").forEach(el=>{el.disabled=busy||(el.id==="nfc-tag-register"&&!nfcTagReady);});
+}
+function normalizeTagUid(value){
+  return value.trim().replace(/[:\-\s]/g,"").toLowerCase();
+}
+function hideIssuedTag(){
+  tagEl("token").value="";
+  tagEl("issued").hidden=true;
+}
+async function tagRequest(body){
+  const res=await fetch(API_BASE+"/admin/nfc-tags",{method:body?"POST":"GET",headers:authHeaders(),cache:"no-store",...(body?{body:JSON.stringify(body)}:{})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok) throw Error(res.status===404&&!data.code?"NFC管理APIが未反映です。":res.status===500?"NFC管理APIまたはD1の設定を確認してください。":data.error||"通信に失敗しました。");
+  return data;
+}
+async function refreshNfcTags(){
+  const data=await tagRequest();
+  if(!Array.isArray(data.tags))throw Error("タグ一覧を取得できませんでした。");
+  nfcTagReady=true;
+  const list=tagEl("list");list.replaceChildren();
+  if(!data.tags.length){list.textContent="登録済みのタグはありません。";return;}
+  for(const tag of data.tags){
+    const item=document.createElement("div");item.className="item";
+    const active=Number(tag.enabled)===1;
+    const label=document.createElement("input");label.type="text";label.maxLength=100;label.value=tag.label||"";label.setAttribute("aria-label","タグ名称");
+    const status=document.createElement("strong");status.textContent=tag.revoked?"失効済み":active?"有効":"停止中";
+    const detail=document.createElement("p");detail.className="item-body";detail.textContent="UID: "+tag.uid+(tag.generation?" ／ キー世代 "+tag.generation.slice(0,8):"");
+    const last=document.createElement("p");last.className="item-meta";last.textContent="最終確定受付："+adminCheckinDate(tag.last_read_at);
+    const windowText=document.createElement("p");
+    windowText.className="item-meta";
+    windowText.textContent="受付期間："+adminCheckinDate(tag.starts_at)+" ～ "+adminCheckinDate(tag.ends_at);
+    const actions=document.createElement("div");actions.className="item-actions";
+    function action(text,style,fn){
+      const b=document.createElement("button");b.type="button";b.className="btn "+style;b.textContent=text;b.addEventListener("click",fn);actions.append(b);
+    }
+    if(!tag.revoked){
+      action(active?"停止する":"有効にする",active?"btn-danger":"btn-primary",()=>saveNfcTag({uid:tag.uid,generation:tag.generation,action:"update",enabled:active?0:1}));
+      action("名称を保存","btn-secondary",()=>saveNfcTag({uid:tag.uid,generation:tag.generation,action:"update",label:label.value},true));
+    }
+    if(tag.generation)action("キーを再発行","btn-secondary",()=>{
+      const from=tagEl("from").value,until=tagEl("until").value;
+      if(!from||!until){tagEl("uid").value=tag.uid;tagEl("label").value=tag.label||"";tagMessage("上の受付期間を入力して、もう一度キーを再発行してください。",true);tagEl("from").focus();return;}
+      saveNfcTag({uid:tag.uid,action:"rotate",label:label.value,from,until});
+    });
+    item.append(status,detail,windowText,last,label,actions);list.append(item);
+  }
+}
+async function loadNfcTags(){
+  if(nfcTagBusy)return;
+  tagBusy(true);tagMessage("");
+  try{await refreshNfcTags();}
+  catch(e){nfcTagReady=false;tagEl("list").textContent="一覧を取得できませんでした。";tagMessage(e.message,true);}
+  finally{tagBusy(false);}
+}
+async function saveNfcTag(body,rename=false){
+  if(nfcTagBusy)return;
+  if(!/^[0-9a-f]{14}$/.test(body.uid)){tagMessage("UIDは14桁の16進数です。",true);return;}
+  if(body.label&&body.label.length>100){tagMessage("名称は100文字以内です。",true);return;}
+  const issuing=body.action==="register"||body.action==="rotate";
+  if(issuing && (!body.from || !body.until || body.from>=body.until)){
+    tagMessage("受付開始と終了を日本時間で入力してください。",true);return;
+  }
+  if(issuing&&tagEl("token").value&&!confirm("現在表示中のキーは消えます。保管済みですか？"))return;
+  const prompt=issuing?"停止状態で新しいキーを発行しますか？ 現在のキーは新しいキーを有効にするまで維持されます。":rename?"名称を保存しますか？":body.enabled?"書き込みと読み取り確認が済んだタグを有効にしますか？ 同じUIDの古いキーは失効します。":"このタグを停止しますか？ 未送信の受付は確認待ちになります。";
+  if(!confirm(prompt))return;
+  tagBusy(true);tagMessage("");
+  let saved=false;
+  try{
+    const data=await tagRequest(body);
+    if(data.ok!==true)throw Error("設定を保存できませんでした。");
+    saved=true;
+    if(issuing){
+      if(typeof data.token!=="string")throw Error("キーが取得できませんでした。");
+      tagEl("token").value=data.token;tagEl("issued").hidden=false;
+    }
+    await refreshNfcTags();
+    tagMessage(issuing?"キーを発行しました。タグは停止中です。":"設定を保存しました。");
+  }catch(e){tagMessage(saved?"設定は保存されました。キーまたは一覧を確認してください。":e.message,true);}
+  finally{tagBusy(false);}
+}
+tagEl("register").addEventListener("click",()=>saveNfcTag({uid:normalizeTagUid(tagEl("uid").value),action:"register",label:tagEl("label").value,from:tagEl("from").value,until:tagEl("until").value}));
+tagEl("refresh").addEventListener("click",loadNfcTags);
+tagEl("hide").addEventListener("click",()=>{if(confirm("キーを保管済みですか？"))hideIssuedTag();});
+tagEl("copy").addEventListener("click",async()=>{
+  try{await navigator.clipboard.writeText(tagEl("token").value);tagMessage("キーをコピーしました。");}
+  catch{tagEl("token").focus();tagEl("token").select();tagMessage("キーを選択しました。手動でコピーしてください。");}
+});
+document.querySelector('[data-tab="points"]').addEventListener("click",loadNfcTags);
+const qe=id=>document.getElementById("qr-exception-"+id);
+let qeBusy=false, qeReady=false;
+function qeState(busy){
+  qeBusy=busy;
+  qe("card").querySelectorAll("button,input").forEach(el=>el.disabled=busy||(el.id==="qr-exception-add"&&!qeReady));
+}
+function qeMsg(message,failed=false){
+  qe("msg").className=message?"msg "+(failed?"msg-error":"msg-success"):"";
+  qe("msg").textContent=message;
+}
+async function qeRequest(body){
+  const res=await fetch(API_BASE+"/admin/qr-exceptions",{method:body?"POST":"GET",headers:authHeaders(),cache:"no-store",...(body?{body:JSON.stringify(body)}:{})});
+  const data=await res.json().catch(()=>null);
+  if(!res.ok||data?.ok!==true)throw new Error(data?.error||"QR許可のAPIを確認できません。");
+  return data;
+}
+async function qeList(){
+  const data=await qeRequest();
+  if(!Array.isArray(data.devices))throw new Error("許可一覧を確認できません。");
+  const list=qe("list");list.replaceChildren();
+  if(!data.devices.length)list.textContent="許可端末はありません。";
+  for(const id of data.devices){
+    if(typeof id!=="string")continue;
+    const box=document.createElement("div");box.className="item";
+    const name=document.createElement("p");name.textContent=id;name.style.overflowWrap="anywhere";
+    const btn=document.createElement("button");btn.type="button";btn.className="btn btn-danger";btn.textContent="許可を取り消す";
+    btn.addEventListener("click",()=>qeChange(id,false));box.append(name,btn);list.append(box);
+  }
+  qeReady=true;
+}
+async function qeLoad(){
+  if(qeBusy)return;qeState(true);
+  try{await qeList();qeMsg("");}
+  catch(e){qeReady=false;qe("list").replaceChildren();qeMsg(e.message,true);}
+  finally{qeState(false);}
+}
+async function qeChange(id,allowed){
+  if(qeBusy||!qeReady)return;
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(id)){qeMsg("端末IDを確認してください。",true);return;}
+  if(!confirm(allowed?"この端末のQR受付を許可しますか？":"この端末のQR受付許可を取り消しますか？"))return;
+  qeState(true);
+  try{await qeRequest({device_id:id,allowed});await qeList();if(allowed)qe("device").value="";qeMsg(allowed?"QR受付を許可しました。":"QR受付許可を取り消しました。");}
+  catch(e){qeReady=false;qe("list").replaceChildren();qeMsg(e.message+" 一覧を更新して結果を確認してください。",true);}
+  finally{qeState(false);}
+}
+qe("add").addEventListener("click",()=>qeChange(qe("device").value.trim(),true));
+qe("refresh").addEventListener("click",qeLoad);
+document.querySelector('[data-tab="points"]').addEventListener("click",qeLoad);
+
 let reviewBusy = false;
 const reviewEl = id => document.getElementById("checkin-review-" + id);
 function reviewStatus(message, error = false) {
@@ -1019,96 +1051,11 @@ async function resolveCheckinReview(requestId,action,note) {
 }
 reviewEl("refresh").addEventListener("click",loadCheckinReviews);
 
-let nfcTagBusy=false;
-const tagEl=id=>document.getElementById("nfc-tag-"+id);
-function tagMessage(message,error=false){
-  const el=tagEl("msg");
-  el.className=message?"msg "+(error?"msg-error":"msg-success"):"";
-  el.textContent=message;
-}
-function tagBusy(busy){
-  nfcTagBusy=busy;
-  tagEl("card").querySelectorAll("button,input").forEach(el=>{el.disabled=busy;});
-}
-function normalizeTagUid(value){
-  return value.trim().replace(/[:\-\s]/g,"").toLowerCase();
-}
-function hideIssuedTag(){
-  tagEl("token").value="";
-  tagEl("issued").hidden=true;
-}
-async function tagRequest(body){
-  const res=await fetch(API_BASE+"/admin/nfc-tags",{method:body?"POST":"GET",headers:authHeaders(),cache:"no-store",...(body?{body:JSON.stringify(body)}:{})});
-  const data=await res.json().catch(()=>({}));
-  if(!res.ok) throw Error(res.status===404&&!data.code?"NFC管理APIは未公開です。":data.error||"通信に失敗しました。");
-  return data;
-}
-async function refreshNfcTags(){
-  const data=await tagRequest();
-  if(!Array.isArray(data.tags))throw Error("タグ一覧を取得できませんでした。");
-  const list=tagEl("list");list.replaceChildren();
-  if(!data.tags.length){list.textContent="登録済みのタグはありません。";return;}
-  for(const tag of data.tags){
-    const item=document.createElement("div");item.className="item";
-    const active=Number(tag.enabled)===1;
-    const label=document.createElement("input");label.type="text";label.maxLength=100;label.value=tag.label||"";label.setAttribute("aria-label","タグ名称");
-    const status=document.createElement("strong");status.textContent=active?"有効":"停止中";
-    const detail=document.createElement("p");detail.className="item-body";detail.textContent="UID: "+tag.uid;
-    const last=document.createElement("p");last.className="item-meta";last.textContent="最終確定受付："+adminCheckinDate(tag.last_read_at);
-    const windowText=document.createElement("p");
-    windowText.className="item-meta";
-    windowText.textContent="受付期間："+adminCheckinDate(tag.starts_at)+" ～ "+adminCheckinDate(tag.ends_at);
-    const actions=document.createElement("div");actions.className="item-actions";
-    function action(text,style,fn){
-      const b=document.createElement("button");b.type="button";b.className="btn "+style;b.textContent=text;b.addEventListener("click",fn);actions.append(b);
-    }
-    action(active?"停止する":"有効にする",active?"btn-danger":"btn-primary",()=>saveNfcTag({uid:tag.uid,action:"update",enabled:active?0:1}));
-    action("名称を保存","btn-secondary",()=>saveNfcTag({uid:tag.uid,action:"update",label:label.value},true));
-    item.append(status,detail,windowText,last,label,actions);list.append(item);
-  }
-}
-async function loadNfcTags(){
-  if(nfcTagBusy)return;
-  tagBusy(true);tagMessage("");
-  try{await refreshNfcTags();}
-  catch(e){tagEl("list").textContent="一覧を取得できませんでした。";tagMessage(e.message,true);}
-  finally{tagBusy(false);}
-}
-async function saveNfcTag(body,rename=false){
-  if(nfcTagBusy)return;
-  if(!/^[0-9a-f]{14}$/.test(body.uid)){tagMessage("UIDは14桁の16進数です。",true);return;}
-  if(body.label&&body.label.length>100){tagMessage("名称は100文字以内です。",true);return;}
-  const issuing=body.action==="register";
-  if(issuing && (!body.from || !body.until || body.from>=body.until)){
-    tagMessage("受付開始と終了を日本時間で入力してください。",true);return;
-  }
-  if(issuing&&tagEl("token").value&&!confirm("現在表示中のキーは消えます。保管済みですか？"))return;
-  const prompt=issuing?"停止状態でタグを登録しますか？":rename?"名称を保存しますか？":body.enabled?"書き込みと読み取り確認が済んだタグを有効にしますか？":"このタグを停止しますか？ 未送信の受付も対象外になります。";
-  if(!confirm(prompt))return;
-  tagBusy(true);tagMessage("");
-  let saved=false;
-  try{
-    const data=await tagRequest(body);
-    if(data.ok!==true)throw Error("設定を保存できませんでした。");
-    saved=true;
-    if(issuing){
-      if(typeof data.token!=="string")throw Error("キーが取得できませんでした。");
-      tagEl("token").value=data.token;tagEl("issued").hidden=false;
-    }
-    await refreshNfcTags();
-    tagMessage(issuing?"キーを発行しました。タグは停止中です。":"設定を保存しました。");
-  }catch(e){tagMessage(saved?"設定は保存されました。キーまたは一覧を確認してください。":e.message,true);}
-  finally{tagBusy(false);}
-}
-tagEl("register").addEventListener("click",()=>saveNfcTag({uid:normalizeTagUid(tagEl("uid").value),action:"register",label:tagEl("label").value,from:tagEl("from").value,until:tagEl("until").value}));
-tagEl("refresh").addEventListener("click",loadNfcTags);
-tagEl("hide").addEventListener("click",()=>{if(confirm("キーを保管済みですか？"))hideIssuedTag();});
-tagEl("copy").addEventListener("click",async()=>{
-  try{await navigator.clipboard.writeText(tagEl("token").value);tagMessage("キーをコピーしました。");}
-  catch{tagEl("token").focus();tagEl("token").select();tagMessage("キーを選択しました。手動でコピーしてください。");}
-});
+document.querySelector('[data-tab="points"]').addEventListener("click",loadCheckinReviews);
+
 </script>
 <script src="sales-config.js"></script>
 <script src="sales-admin.js"></script>
 </body>
 </html>
+
