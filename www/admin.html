@@ -306,7 +306,7 @@
         <p class="error-guide">コードは操作の分類です。発生履歴の自動収集ではありません。</p>
         <label class="form-label" for="error-code-search">コード・内容で検索</label>
         <input type="search" id="error-code-search" placeholder="例：VIS-05、NFC、クーポン" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <p id="error-code-count" class="item-meta" aria-live="polite">59件</p>
+        <p id="error-code-count" class="item-meta" aria-live="polite">63件</p>
         <ul id="error-code-list" class="error-code-list">
           <li class="item"><strong class="error-code">QR-01</strong>　カメラ起動失敗<p class="error-guide">端末のカメラ権限を確認。</p></li>
           <li class="item"><strong class="error-code">QR-02</strong>　QR読み取り開始失敗<p class="error-guide">アプリを再起動し、再度読み取りを開始。</p></li>
@@ -367,12 +367,29 @@
           <li class="item"><strong class="error-code">COPY-01</strong>　端末IDのコピー失敗<p class="error-guide">端末IDを長押ししてコピー。</p></li>
           <li class="item"><strong class="error-code">COPY-02</strong>　招待コード等のコピー失敗<p class="error-guide">表示文字を長押ししてコピー。</p></li>
           <li class="item"><strong class="error-code">CACHE-01</strong>　キャッシュ削除失敗<p class="error-guide">アプリを再起動。未送信の来店記録や特典操作を消さないよう注意。</p></li>
+          <li class="item"><strong class="error-code">ADM-PT-01</strong>　ポイント補正の入力不正<p class="error-guide">端末ID、残高、理由、操作番号を確認。</p></li>
+          <li class="item"><strong class="error-code">ADM-PT-02</strong>　ポイント補正条件の不一致<p class="error-guide">最新残高を取得。残高0未満・手動付与上限・操作番号を確認。</p></li>
+          <li class="item"><strong class="error-code">ADM-PT-03</strong>　ポイント管理の認証失敗<p class="error-guide">管理画面に再ログインし、管理者認証を確認。</p></li>
+          <li class="item"><strong class="error-code">ADM-PT-04</strong>　ポイント一覧・補正結果不明<p class="error-guide">通信・Worker・D1移行を確認。未確認操作は同じ番号で再確認。</p></li>
         </ul>
       </div>
     </div>
 
     <!-- ポイント管理 -->
     <div class="tab-content" id="tab-points">
+      <div class="card" id="points-today-card">
+        <h2>本日のポイント加算</h2>
+        <button type="button" class="btn btn-secondary" id="points-today-refresh">一覧更新</button>
+        <p id="points-today-summary" class="item-body" aria-live="polite"></p>
+        <p id="points-today-message" role="status" aria-live="polite"></p>
+        <p id="points-today-pending" class="item-body" aria-live="polite"></p>
+        <button type="button" class="btn btn-secondary" id="points-today-retry" hidden>前回の補正結果を再確認</button>
+        <div id="points-today-list"></div>
+        <details style="margin-top:12px;">
+          <summary>ポイント補正履歴（最新50件）</summary>
+          <div id="points-today-history"></div>
+        </details>
+      </div>
       <div class="card" id="qr-exception-card">
         <h2>QR来店の利用許可</h2>
         <p>2027年3月1日以降、NFCが使えない機種の方を端末IDで許可できます。</p>
@@ -875,16 +892,146 @@ document.getElementById("search-device-btn").addEventListener("click", async () 
         <tr><td>チェックイン数</td><td>${data.checkin_count} 回</td></tr>
       </table>
     `;
+    resultEl.append(pointButtons(deviceId,data.current_points));
+    const pointStatus=pointText("p","","item-body");pointStatus.id="device-point-adjust-msg";
+    pointStatus.setAttribute("role","status");resultEl.append(pointStatus);
   } catch (e) {
     msgEl.innerHTML = '<span class="msg msg-error">通信エラー</span>';
   }
 });
 
+// ===== 当日のポイント加算・管理者補正 =====
+const pointAdjustKey="kanatake_admin_point_adjustment_v1";
+let pointAdjustBusy=false, pointTodayReady=false, pointTodaySeq=0, pointTodayEpoch=0;
+const ptEl=id=>document.getElementById("points-today-"+id);
+function pointText(tag,text,cls) {
+  const el=document.createElement(tag);el.textContent=String(text);
+  if(cls)el.className=cls;return el;
+}
+function pointPending() {
+  const raw=localStorage.getItem(pointAdjustKey);
+  if(!raw)return null;
+  const p=JSON.parse(raw);
+  if(!p || typeof p.device_id!=="string" || typeof p.request_id!=="string" ||
+    ![1,-1].includes(p.delta)||!Number.isSafeInteger(p.expected_points)||typeof p.reason!=="string")throw Error("invalid pending");
+  return p;
+}
+function syncPointPending() {
+  const retry=ptEl("retry");
+  try {
+    const pending=pointPending();
+    retry.hidden=!pending;
+    ptEl("pending").textContent=pending?`未確認の補正：${pending.device_id} / ${pending.delta>0?"+1":"−1"}pt。結果を再確認してください。`:"";
+  } catch {
+    retry.hidden=true;ptEl("pending").textContent="補正操作の保存状態に異常があります。データを消さず管理者へ連絡してください。（ADM-PT-04）";
+  }
+}
+function pointButtons(deviceId,balance) {
+  const actions=document.createElement("div");actions.className="item-actions";
+  for(const delta of [-1,1]) {
+    const button=pointText("button",delta<0?"−1pt":"＋1pt",`btn btn-sm ${delta<0?"btn-secondary":"btn-primary"}`);
+    button.type="button";button.disabled=!pointTodayReady||!Number.isSafeInteger(balance)||balance<0||(delta<0?balance<1:balance>=20);
+    button.dataset.pointAdjust="1";
+    button.addEventListener("click",()=>startPointAdjustment(deviceId,balance,delta));
+    actions.append(button);
+  }
+  return actions;
+}
+function pointActionStatus(text) {
+  ptEl("message").textContent=text;
+  const el=document.getElementById("device-point-adjust-msg");
+  if(el)el.textContent=text;
+}
+async function startPointAdjustment(id,balance,delta) {
+  if(pointAdjustBusy||grantBusy)return;
+  if(!pointTodayReady){pointActionStatus("ポイント補正APIが確認できません。先に一覧を更新してください。");return;}
+  try {
+    if(pointPending()){pointActionStatus("先に未確認の補正を再確認してください。");syncPointPending();return;}
+    if(localStorage.getItem(adminGrantKey)){pointActionStatus("先に前回の手動付与結果を再確認してください。");return;}
+    const reason=prompt(`${delta===1?"1ポイント加算":"1ポイント減算"}の理由（200文字以内）`, "");
+    if(reason===null)return;
+    if(!reason.trim()||reason.trim().length>200){pointActionStatus("補正理由を1〜200文字で入力してください。");return;}
+    if(!confirm(`端末：${id}\n現在 ${balance}pt → ${balance+delta}pt\n来店・クーポン履歴は変更しません。実行しますか？`))return;
+    const pending={device_id:id,delta,expected_points:balance,reason:reason.trim(),request_id:crypto.randomUUID()};
+    localStorage.setItem(pointAdjustKey,JSON.stringify(pending));
+    await submitPointAdjustment();
+  } catch {pointActionStatus("操作番号を保存できません。処理を中止しました。（ADM-PT-04）");}
+}
+async function submitPointAdjustment() {
+  if(pointAdjustBusy||grantBusy)return;
+  let pending;
+  try{pending=pointPending();}catch{syncPointPending();return;}
+  if(!pending)return;
+  pointAdjustBusy=true;pointTodayEpoch++;
+  ptEl("retry").disabled=true;pointActionStatus("補正結果を確認中…");syncPointPending();
+  try {
+    const res=await fetch(API_BASE+"/admin/points-adjust",{method:"POST",headers:authHeaders(),cache:"no-store",body:JSON.stringify(pending)});
+    const data=await res.json();
+    if(res.ok&&data.ok===true&&Number.isSafeInteger(data.points_after)){
+      localStorage.removeItem(pointAdjustKey);
+      pointActionStatus(`補正完了：${data.points_before}pt → ${data.points_after}pt（現在 ${data.current_points??"不明"}pt）`);
+      // 端末検索の古い残高表示・操作ボタンを残さない。
+      if(document.getElementById("search-device-id").value.trim()===pending.device_id){
+        document.getElementById("search-device-btn").click();
+      }
+    } else if((res.status===400||res.status===409)&&data.terminal===true){
+      localStorage.removeItem(pointAdjustKey);
+      pointActionStatus((data.error||"補正できませんでした。")+`（${data.code||"ADM-PT-02"}）`);
+      if(document.getElementById("search-device-id").value.trim()===pending.device_id)document.getElementById("search-device-btn").click();
+    } else {
+      pointActionStatus("結果未確認です。同じ操作を再確認してください。（"+(typeof data.code==="string"?data.code:"ADM-PT-04")+"）");
+    }
+  } catch {pointActionStatus("結果未確認です。同じ操作を再確認してください。（ADM-PT-04）");}
+  finally {pointAdjustBusy=false;ptEl("retry").disabled=false;syncPointPending();await loadTodayPoints();}
+}
+async function loadTodayPoints() {
+  const seq=++pointTodaySeq,epoch=pointTodayEpoch;
+  const summary=ptEl("summary"),list=ptEl("list"),history=ptEl("history"),button=ptEl("refresh");
+  pointTodayReady=false;button.disabled=true;summary.textContent="読み込み中…";list.replaceChildren();history.replaceChildren();
+  try {
+    const res=await fetch(API_BASE+"/admin/points-today",{headers:authHeaders(),cache:"no-store"});
+    const data=await res.json();
+    if(seq!==pointTodaySeq||epoch!==pointTodayEpoch)return;
+    if(!res.ok||data.ok!==true||!Array.isArray(data.devices)||!Array.isArray(data.adjustments)){
+      summary.textContent=(res.status===404?"ポイント一覧APIが未反映です。":"ポイント一覧を取得できません。")+"（"+(data.code||"ADM-PT-04")+"）";return;
+    }
+    pointTodayReady=true;
+    summary.textContent=`${data.date_jst}（日本時間）　${data.device_count}台 / 加算合計 ${data.total_added}pt`;
+    if(!data.manual_history_available)summary.append(pointText("p","従来の手動付与日時を取得できないため、集計に含めていません。","item-meta"));
+    if(data.device_count>data.devices.length)summary.append(pointText("p","最新500台を表示しています。合計は全件です。","item-meta"));
+    if(!data.devices.length)list.append(pointText("p","本日の加算はありません。"));
+    for(const row of data.devices){
+      const item=document.createElement("div");item.className="item";
+      const id=pointText("strong",row.device_id);id.style.overflowWrap="anywhere";
+      item.append(id,pointText("p",`現在 ${Number.isSafeInteger(row.current_points)?row.current_points+"pt":"不明"} / 本日 +${row.added_points}pt（来店 ${row.visit_points}pt）`,"item-body"),
+        pointText("p",`${adminCheckinDate(row.last_added_at)} 加算 / ${row.last_place||"場所不明"}${row.last_visit_day?"（来店 "+row.last_visit_day+"）":""}`,"item-meta"),
+        pointButtons(row.device_id,row.current_points));
+      list.append(item);
+    }
+    if(!data.adjustments.length)history.append(pointText("p","補正履歴はありません。"));
+    for(const row of data.adjustments){
+      const item=document.createElement("div");item.className="item";item.style.overflowWrap="anywhere";
+      item.append(pointText("strong",`${row.delta>0?"+1":"−1"}pt：${row.points_before} → ${row.points_after}pt`),
+        pointText("p",`${row.device_id} / ${adminCheckinDate(row.created_at)}`,"item-meta"),
+        pointText("p",row.reason,"item-body"));history.append(item);
+    }
+  } catch {if(seq===pointTodaySeq&&epoch===pointTodayEpoch)summary.textContent="ポイント一覧を取得できません。（ADM-PT-04）";}
+  finally {if(seq===pointTodaySeq)button.disabled=false;}
+}
+ptEl("refresh").addEventListener("click",loadTodayPoints);
+ptEl("retry").addEventListener("click",submitPointAdjustment);
+document.querySelector('[data-tab="points"]').addEventListener("click",()=>{syncPointPending();loadTodayPoints();});
+
 // ===== ポイント管理：ポイント手動付与 =====
 const adminGrantKey="kanatake_admin_point_grant_v1";
 let grantBusy=false;
 document.getElementById("add-points-btn").addEventListener("click", async () => {
-  if(grantBusy)return;
+  if(grantBusy||pointAdjustBusy)return;
+  try {if(pointPending()){
+    document.getElementById("add-points-msg").textContent="先に未確認のポイント補正結果を再確認してください。";return;
+  }} catch {
+    document.getElementById("add-points-msg").textContent="補正操作の保存状態を確認できません。";return;
+  }
   const deviceId=document.getElementById("add-points-device-id").value.trim();
   const amount=Number(document.getElementById("add-points-amount").value);
   const msgEl=document.getElementById("add-points-msg");
@@ -912,6 +1059,7 @@ document.getElementById("add-points-btn").addEventListener("click", async () => 
       msgEl.textContent="付与確認完了！ 現在 "+data.current_points+" ポイント";
       document.getElementById("add-points-device-id").value="";
       document.getElementById("add-points-amount").value="";
+      void loadTodayPoints();
     }else if(res.status===409||res.status===400){
       localStorage.removeItem(adminGrantKey);
       msgEl.textContent=data.error||"付与条件を確認してください。";
@@ -1150,4 +1298,5 @@ document.querySelector('[data-tab="points"]').addEventListener("click",loadCheck
 <script src="sales-admin.js"></script>
 </body>
 </html>
+
 
