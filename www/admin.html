@@ -1185,6 +1185,7 @@ async function refreshNfcTags(){
       if(!from||!until){tagEl("uid").value=tag.uid;tagEl("label").value=tag.label||"";tagMessage("上の受付期間を入力して、もう一度キーを再発行してください。",true);tagEl("from").focus();return;}
       saveNfcTag({uid:tag.uid,action:"rotate",label:label.value,from,until});
     });
+    if(data.can_archive===true && !active && tag.generation)action("一覧から削除","btn-danger",()=>saveNfcTag({uid:tag.uid,generation:tag.generation,action:"archive"}));
     item.append(status,detail,windowText,last,label,actions);list.append(item);
   }
 }
@@ -1204,7 +1205,7 @@ async function saveNfcTag(body,rename=false){
     tagMessage("受付開始と終了を日本時間で入力してください。",true);return;
   }
   if(issuing&&tagEl("token").value&&!confirm("現在表示中のキーは消えます。保管済みですか？"))return;
-  const prompt=issuing?"停止状態で新しいキーを発行しますか？ 現在のキーは新しいキーを有効にするまで維持されます。":rename?"名称を保存しますか？":body.enabled?"書き込みと読み取り確認が済んだタグを有効にしますか？ 同じUIDの古いキーは失効します。":"このタグを停止しますか？ 未送信の受付は確認待ちになります。";
+  const prompt=body.action==="archive"?"このタグを一覧から削除しますか？ 来店履歴・ポイントは残ります。削除後はこのキーを再有効化できません。":issuing?"停止状態で新しいキーを発行しますか？ 現在のキーは新しいキーを有効にするまで維持されます。":rename?"名称を保存しますか？":body.enabled?"書き込みと読み取り確認が済んだタグを有効にしますか？ 同じUIDの古いキーは失効します。":"このタグを停止しますか？ 未送信の受付は確認待ちになります。";
   if(!confirm(prompt))return;
   tagBusy(true);tagMessage("");
   let saved=false;
@@ -1217,7 +1218,7 @@ async function saveNfcTag(body,rename=false){
       tagEl("token").value=data.token;tagEl("issued").hidden=false;
     }
     await refreshNfcTags();
-    tagMessage(issuing?"キーを発行しました。タグは停止中です。":"設定を保存しました。");
+    tagMessage(body.action==="archive"?"タグを一覧から削除しました。":issuing?"キーを発行しました。タグは停止中です。":"設定を保存しました。");
   }catch(e){tagMessage(saved?"設定は保存されました。キーまたは一覧を確認してください。":e.message,true);}
   finally{tagBusy(false);}
 }
