@@ -286,7 +286,7 @@ function initMenuModal() {
 function setupNativePushUI() {
   var pushBtn = document.getElementById("pushBtn");
   if (pushBtn) {
-    pushBtn.textContent = "🔔 通知設定を保存";
+    pushBtn.textContent = "通知設定を保存";
     pushBtn.replaceWith(pushBtn.cloneNode(true));
     var newBtn = document.getElementById("pushBtn");
     newBtn.addEventListener("click", saveApnsSettings);
@@ -1675,31 +1675,7 @@ async function loadReviews() {
         ` : ""}
       </div>
     `).join("");
-    el.querySelectorAll(".review-item").forEach((item,index) => {
-      const id = data.reviews[index].id;
-      if (!Number.isSafeInteger(id) || id < 1) return;
-      const button = document.createElement("button");
-      button.type="button";
-      button.textContent="通報する";
-      button.style.cssText="display:block;margin-left:auto;background:transparent;border:0;color:inherit;text-decoration:underline;min-height:44px;padding:0 8px;font-size:14px";
-      button.addEventListener("click",async () => {
-        if (!confirm("この口コミを店舗に通報しますか？")) return;
-        button.disabled=true;
-        try {
-          const response=await fetch(API_BASE+"/reviews/"+id+"/report",{method:"POST"});
-          if (!response.ok || (await response.json()).ok!==true) throw Error();
-          button.textContent="通報しました";
-        } catch {
-          button.disabled=false;
-          button.textContent="再度通報する";
-          const help=document.createElement("a");
-          help.href="mailto:where.is.my.oasis1216@gmail.com?subject="+encodeURIComponent("口コミの通報 #"+id);
-          help.textContent="通報できませんでした（REV-04）。メールで連絡";
-          if (!item.querySelector("a")) item.append(help);
-        }
-      });
-      item.append(button);
-    });
+
   } catch (e) {
     el.innerHTML = '<p class="loading-text">読み込みに失敗しました。通信状態をご確認ください。（REV-03）</p>';
   }

@@ -368,7 +368,6 @@
           <li class="item"><strong class="error-code">COPY-01</strong>　端末IDのコピー失敗<p class="error-guide">端末IDを長押ししてコピー。</p></li>
           <li class="item"><strong class="error-code">COPY-02</strong>　招待コード等のコピー失敗<p class="error-guide">表示文字を長押ししてコピー。</p></li>
           <li class="item"><strong class="error-code">CACHE-01</strong>　キャッシュ削除失敗<p class="error-guide">アプリを再起動。未送信の来店記録や特典操作を消さないよう注意。</p></li>
-          <li class="item"><strong class="error-code">REV-04</strong>　口コミの通報失敗。通信とWorkerの公開状態を確認。</li>
           <li class="item"><strong class="error-code">ADM-PT-01</strong>　ポイント補正の入力不正<p class="error-guide">端末ID、残高、理由、操作番号を確認。</p></li>
           <li class="item"><strong class="error-code">ADM-PT-02</strong>　ポイント補正条件の不一致<p class="error-guide">最新残高を取得。残高0未満・手動付与上限・操作番号を確認。</p></li>
           <li class="item"><strong class="error-code">ADM-PT-03</strong>　ポイント管理の認証失敗<p class="error-guide">管理画面に再ログインし、管理者認証を確認。</p></li>
@@ -560,7 +559,6 @@ async function loadAdminReviews() {
         <div class="item-body">${esc(r.body)}</div>
         ${r.owner_reply ? `<div style="background:#fff9e6;padding:8px;border-radius:6px;margin-top:4px;font-size:12px;"><b>返信:</b> ${esc(r.owner_reply)}</div>` : ""}
         <div class="item-actions">
-          ${r.reported ? '<strong>通報あり</strong><button class="btn btn-secondary btn-sm" onclick="moderateReview('+r.id+', \'dismiss\')">確認済みにする</button>' : ""}
           ${r.blocked ? "投稿停止中" : data.moderation ? `<button class="btn btn-secondary btn-sm" onclick="moderateReview(${r.id},'block')">この端末の投稿を停止</button>` : ""}
           ${!r.approved && !r.blocked ? `<button class="btn btn-success btn-sm" onclick="approveReview(${r.id})">承認</button>` : ""}
           <button class="btn btn-primary btn-sm" onclick="replyReview(${r.id})">返信</button>
@@ -572,7 +570,7 @@ async function loadAdminReviews() {
 }
 
 async function moderateReview(id,action) {
-  const label={block:"この端末の口コミ投稿を停止し、過去の口コミも非公開にしますか？",unblock:"投稿停止を解除しますか？ 過去の口コミは再承認まで非公開です。",dismiss:"通報を確認済みにしますか？"};
+  const label={block:"この端末の口コミ投稿を停止し、過去の口コミも非公開にしますか？",unblock:"投稿停止を解除しますか？ 過去の口コミは再承認まで非公開です。"};
   if(!confirm(label[action]))return;
   try {
     await reviewRequest("/admin/reviews/"+id+"/moderate",{action});
