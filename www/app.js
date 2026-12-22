@@ -1,39 +1,39 @@
 // ===== APNs プッシュ通知（iOSネイティブアプリ用） =====
-(async function initApnsPush() {
-  if (!window.Capacitor) return;
-  if (!window.Capacitor.isNativePlatform()) return;
-  var plugins = window.Capacitor.Plugins;
-  if (!plugins) return;
-  var PushNotifications = plugins.PushNotifications;
-  if (!PushNotifications) return;
-
+let apnsListenersInstalled = false;
+let apnsRegistration = null;
+let finishApnsRegistration = null;
+async function initApnsPush(requestPermission = false) {
+  if (!window.KanatakePrivacy?.allowed() || !window.Capacitor?.isNativePlatform?.()) return false;
+  const push = window.Capacitor.Plugins?.PushNotifications;
+  if (!push) return false;
   try {
-    PushNotifications.addListener('registration', async function(token) {
-      console.log('APNs: token received');
-      try {
-        var deviceId = await getDeviceIdAsync();
-        await fetch('https://kanatae-push.la-kofu.workers.dev/apns-token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: token.value, device_id: deviceId })
-        });
-      } catch (err) { console.warn('APNs: token send failed', err); }
+    if (!apnsListenersInstalled) {
+      await push.addListener("registration", async token => {
+        if (!window.KanatakePrivacy?.allowed()) { finishApnsRegistration?.(false); return; }
+        try {
+          const deviceId = await getDeviceIdAsync();
+          const res = await fetch("https://kanatae-push.la-kofu.workers.dev/apns-token", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({token:token.value, device_id:deviceId})
+          });
+          finishApnsRegistration?.(res.ok);
+        } catch { finishApnsRegistration?.(false); }
+      });
+      await push.addListener("registrationError", () => finishApnsRegistration?.(false));
+      apnsListenersInstalled = true;
+    }
+    const permission = requestPermission ? await push.requestPermissions() : await push.checkPermissions();
+    if (permission.receive !== "granted" || !window.KanatakePrivacy?.allowed()) return false;
+    if (apnsRegistration) return apnsRegistration;
+    apnsRegistration = new Promise(resolve => {
+      const timer = setTimeout(() => finishApnsRegistration?.(false), 15000);
+      finishApnsRegistration = ok => { clearTimeout(timer); finishApnsRegistration = null; resolve(ok); };
+      Promise.resolve().then(() => push.register()).catch(() => finishApnsRegistration?.(false));
     });
-    PushNotifications.addListener('registrationError', function(error) {
-      console.warn('APNs: registrationError', error);
-    });
-    PushNotifications.addListener('pushNotificationReceived', function(notification) {
-      console.log('APNs: notification received', notification);
-    });
-    PushNotifications.addListener('pushNotificationActionPerformed', function(action) {
-      console.log('APNs: notification tapped', action);
-    });
-
-    var permission = await PushNotifications.requestPermissions();
-    if (permission.receive !== 'granted') return;
-    await PushNotifications.register();
-  } catch (err) { console.warn('APNs: init error', err); }
-})();
+    try { return await apnsRegistration; }
+    finally { apnsRegistration = null; }
+  } catch (err) { console.warn("APNs: init error", err); return false; }
+}
 
 // ===== 設定 =====
 const API_BASE = "https://kanatake-api.la-kofu.workers.dev";
@@ -172,8 +172,8 @@ function switchPage(page) {
     setTimeout(() => mapInstance.invalidateSize(), 100);
   }
   if (page === "reviews") loadReviews();
-  if (page === "qr") { loadCheckinHistory(); loadPoints(); window.KanatakeVisit?.enter(); }
-  if (page === "coupon") {
+  if (page === "qr" && window.KanatakePrivacy?.allowed()) { loadCheckinHistory(); loadPoints(); window.KanatakeVisit?.enter(); }
+  if (page === "coupon" && window.KanatakePrivacy?.allowed()) {
     loadMyCoupons();
     updateCouponOperationDisplay();
   }
@@ -184,10 +184,11 @@ function switchPage(page) {
 
 // ===== 初期化 =====
 document.addEventListener("DOMContentLoaded", async () => {
-  DEVICE_ID = await getDeviceIdAsync();
+  const consent = window.KanatakePrivacy?.allowed() === true;
+  DEVICE_ID = consent ? await getDeviceIdAsync() : await window.KanatakePrivacy.existingId();
   // Connect before asking for the feed or registration: a cold NFC launch may be offline.
   initStampGrid();
-  window.KanatakeVisit?.init(DEVICE_ID, async (payload, afterStore) => {
+  if (consent) window.KanatakeVisit?.init(DEVICE_ID, async (payload, afterStore) => {
     if (currentPage !== "qr") switchPage("qr");
     await stopVisitQrScanner();
     return processCheckin(null, payload, afterStore);
@@ -204,18 +205,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currentPage !== "qr") switchPage("qr");
     document.getElementById("nfc-visit-message").textContent = "店頭タグにもう一度かざしてください";
   }).catch(() => console.warn("visit initialization failed"));
-  const registration = registerDevice();
+  const registration = consent ? registerDevice() : Promise.resolve();
   await loadSpotsFeed();
 
   await registration;
-  document.getElementById("device-id-display").textContent = DEVICE_ID;
+  document.getElementById("device-id-display").textContent = DEVICE_ID || "未登録";
+  document.getElementById("device-id-copy-btn").disabled = !DEVICE_ID;
 
-  if (isNativeApp()) {
+  if (consent && isNativeApp()) {
     setupNativePushUI();
   }
 
-  await loadPoints();
-  await updateCouponOperationDisplay();
+  if (consent) { await loadPoints(); await updateCouponOperationDisplay(); }
   await loadNotices();
   initMenuModal();
 
@@ -226,14 +227,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!mapInitialized) { initMap(); mapInitialized = true; }
   }, 300);
 
-  await checkWelcomeCoupon();
-  await checkBirthdayCoupon();
-  await loadMyCoupons();
-  await loadBirthMonth();
+  if (consent) {
+    await checkWelcomeCoupon();
+    await checkBirthdayCoupon();
+    await loadMyCoupons();
+    await loadBirthMonth();
+  }
 
   // ★ サーバーから通知設定を読み込んでUIに反映してから syncPlaceUI
-  await loadPushSettings();
-  syncPlaceUI();
+  if (consent) {
+    await loadPushSettings();
+    syncPlaceUI();
+    if (isNativeApp() && document.getElementById("push_on").checked) await initApnsPush(false);
+  }
 
   if (!isNativeApp()) {
     registerSW().catch(() => {});
@@ -395,6 +401,7 @@ async function loadPushSettings() {
 
 // ===== APNs 設定保存（ON/OFF + placeMode方式） =====
 async function saveApnsSettings() {
+  if (!window.KanatakePrivacy?.allowed()) return;
   var statusEl = document.getElementById("pushStatus");
   statusEl.className = "result-text loading";
   statusEl.textContent = "⏳ 保存中…";
@@ -430,6 +437,11 @@ async function saveApnsSettings() {
       }
     }
 
+    if (!(await initApnsPush(true))) {
+      statusEl.className = "result-text error";
+      statusEl.textContent = "通知を登録できませんでした。通知の許可と通信状態をご確認ください。（PUSH-04）";
+      return;
+    }
     var res2 = await fetch(PUSH_API_BASE + "/apns-settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1419,6 +1431,7 @@ async function stopVisitQrScanner() {
 
 document.addEventListener("kanatake:stopqr", stopVisitQrScanner);
 document.getElementById("qr-start-btn").addEventListener("click", async () => {
+  if (!window.KanatakePrivacy?.allowed()) return;
   if (qrProcessing || qrStarting || currentPage !== "qr" || (window.KanatakeVisit && !window.KanatakeVisit.qrAllowed())) return;
   const startBtn = document.getElementById("qr-start-btn");
   const resultEl = document.getElementById("qr-result");
@@ -1545,6 +1558,7 @@ async function updatePendingCheckinDisplay() {
 }
 
 async function retryPendingCheckins() {
+  if (!window.KanatakePrivacy?.allowed()) return;
   if (!window.KanatakeOfflineCheckin || navigator.onLine === false) {
     await updatePendingCheckinDisplay();
     return;
@@ -1562,6 +1576,7 @@ async function retryPendingCheckins() {
 }
 
 async function processCheckin(qrText, nfcPayload = null, afterStore = null) {
+  if (!window.KanatakePrivacy?.allowed()) return;
   const resultEl = document.getElementById("qr-result");
   const checkin = window.KanatakeOfflineCheckin;
   if (!checkin) {
@@ -1640,6 +1655,7 @@ document.addEventListener("visibilitychange", function () {
   if (!document.hidden) retryPendingCheckins();
 });
 document.addEventListener("DOMContentLoaded", function () {
+  if (!window.KanatakePrivacy?.allowed()) return;
   updatePendingCheckinDisplay();
   retryPendingCheckins();
 });
@@ -1844,6 +1860,7 @@ document.getElementById("cache-clear-btn").addEventListener("click", async () =>
 
 // ===== Web Push 登録（ブラウザ用・ON/OFF + placeMode方式） =====
 async function doPushRegister() {
+  if (!window.KanatakePrivacy?.allowed()) return;
   var statusEl = document.getElementById("pushStatus");
   statusEl.className = "result-text loading";
   statusEl.textContent = "⏳ 登録中…";

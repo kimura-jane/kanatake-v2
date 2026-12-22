@@ -36,10 +36,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
   <script src="vendor/html5-qrcode.min.js" defer></script>
 
-  <link rel="stylesheet" href="style.css?v=20261222b">
+  <link rel="stylesheet" href="style.css?v=20261222c">
   <link rel="stylesheet" href="sales-board.css">
+<style>.privacy-limited [data-privacy-private], body:not(.privacy-limited) [data-privacy-guest] {display:none!important}</style>
 </head>
-<body>
+<body class="privacy-limited">
 
 <div class="app" id="app">
 
@@ -103,7 +104,7 @@
 
     <!-- ===== クーポン ===== -->
     <section class="page" id="page-coupon">
-      <div class="section-card" id="coupon-operation-panel-coupon" style="display:none;">
+      <div class="section-card" data-privacy-private id="coupon-operation-panel-coupon" style="display:none;">
         <p class="coupon-warning" id="coupon-operation-status-coupon" aria-live="polite"></p>
         <button class="btn btn-secondary btn-full" id="coupon-operation-retry-coupon">前回の操作を再確認</button>
       </div>
@@ -155,7 +156,8 @@
         </div>
       </div>
 
-      <div class="section-card" id="megami-coupon-area" style="display:none;">
+      <div class="section-card" data-privacy-guest><p class="settings-desc">クーポンの利用には同意が必要です。</p><button type="button" class="btn btn-secondary btn-full" data-open-consent>プライバシーを確認する</button></div>
+      <div class="section-card" data-privacy-private id="megami-coupon-area" style="display:none;">
         <h2 class="section-title">女神のほほえみクーポン</h2>
         <div class="coupon-show-card">
           <img src="IMG_5008.jpeg" alt="女神のほほえみ" class="coupon-image">
@@ -166,7 +168,7 @@
         </div>
       </div>
 
-      <div class="section-card" id="welcome-coupon-area">
+      <div class="section-card" data-privacy-private id="welcome-coupon-area">
         <h2 class="section-title">初回クーポン</h2>
         <div id="welcome-coupon-content">
           <p class="coupon-desc">はじめての方に、<strong>どれか1つ</strong>プレゼント！</p>
@@ -201,7 +203,7 @@
         </div>
       </div>
 
-      <div class="section-card" id="birthday-coupon-area" style="display:none;">
+      <div class="section-card" data-privacy-private id="birthday-coupon-area" style="display:none;">
         <h2 class="section-title">誕生日クーポン</h2>
         <div id="birthday-coupon-content">
           <p class="coupon-desc">お誕生月おめでとう！<strong>どれか1つ</strong>プレゼント！</p>
@@ -235,12 +237,12 @@
         </div>
       </div>
 
-      <div class="section-card" id="my-coupons-area" style="display:none;">
+      <div class="section-card" data-privacy-private id="my-coupons-area" style="display:none;">
         <h2 class="section-title">保有クーポン</h2>
         <div id="my-coupons-list"></div>
       </div>
 
-      <div class="section-card">
+      <div class="section-card" data-privacy-private>
         <h2 class="section-title">FiNANCiEクーポン</h2>
         <p class="coupon-desc">クーポンコードをお持ちの方はこちら</p>
         <div class="code-input-wrap">
@@ -253,7 +255,8 @@
 
     <!-- ===== QRスキャン ===== -->
     <section class="page" id="page-qr">
-      <div class="section-card visit-points-section">
+      <div class="section-card" data-privacy-guest><p class="settings-desc">来店ポイントの利用には同意が必要です。</p><button type="button" class="btn btn-secondary btn-full" data-open-consent>プライバシーを確認する</button></div>
+      <div class="section-card visit-points-section" data-privacy-private>
         <h2 class="section-title">来店ポイント</h2>
         <div class="stamp-card">
           <div class="stamp-grid" id="stamp-grid" aria-hidden="true"></div>
@@ -265,7 +268,7 @@
           <button class="btn btn-secondary" id="coupon-operation-retry" style="display:none;">前回の操作を再確認</button>
         </div>
       </div>
-      <div class="qr-container">
+      <div class="qr-container" data-privacy-private>
         <h2 class="section-title">来店受付</h2>
         <div id="nfc-visit-panel" hidden>
           <p class="qr-desc" id="nfc-visit-message" aria-live="polite">お店のマークにスマホをタッチ</p>
@@ -283,7 +286,7 @@
         <p class="qr-note" id="qr-pending-status" aria-live="polite"></p>
         <details class="qr-note" id="qr-pending-details" hidden></details>
       </div>
-      <div class="section-card">
+      <div class="section-card" data-privacy-private>
         <h2 class="section-title">来店履歴</h2>
         <div id="checkin-history" class="checkin-history">
           <p class="loading-text">読み込み中…</p>
@@ -300,7 +303,8 @@
         </div>
       </div>
 
-      <div class="section-card">
+      <div class="section-card" data-privacy-guest><p class="settings-desc">口コミを投稿するには同意が必要です。</p><button type="button" class="btn btn-secondary btn-full" data-open-consent>プライバシーを確認する</button></div>
+      <div class="section-card" data-privacy-private>
         <h2 class="section-title">口コミを投稿</h2>
         <div class="review-form">
           <input type="text" id="review-nickname" class="input-field" placeholder="ニックネーム（50文字以内）" maxlength="50">
@@ -315,7 +319,7 @@
     <!-- ===== 設定 ===== -->
     <section class="page" id="page-settings">
 
-      <details class="section-card settings-disclosure" id="push-section">
+      <details class="section-card settings-disclosure" data-privacy-private id="push-section">
         <summary class="section-title">出店通知</summary>
         <label class="settings-option">
           <input type="radio" id="push_off" name="pushOnOff" value="off" checked>
@@ -375,7 +379,7 @@
         <p id="pushStatus" class="result-text"></p>
       </details>
 
-      <div class="section-card">
+      <div class="section-card" data-privacy-private>
         <h2 class="section-title">誕生月登録</h2>
         <p class="settings-desc">誕生月を登録すると、毎年お誕生月にクーポンがもらえます！</p>
         <div id="birth-month-form">
@@ -417,6 +421,14 @@
           <form method="dialog" style="text-align:right"><button type="submit" style="padding:12px 18px;background:white;color:#49311d;border:0;font-size:16px">閉じる</button></form>
           <iframe title="プライバシーポリシー" style="display:block;width:100%;height:70vh;border:0;background:white"></iframe>
         </dialog>
+      <div class="section-card">
+        <h2 class="section-title">データとプライバシー</h2>
+        <p id="privacy-consent-status" class="settings-desc"></p>
+        <button type="button" data-privacy-guest data-open-consent class="btn btn-secondary btn-full">同意して利用する</button>
+        <button type="button" data-privacy-private id="privacy-revoke" class="btn btn-secondary btn-full">同意を撤回する</button>
+        <p id="privacy-stop-status" role="status" class="settings-desc" hidden>通知の停止処理が完了していません。通信回復後に再試行します。すぐに停止するには端末の通知設定をご確認ください。</p>
+        <button type="button" id="privacy-request-delete" class="btn btn-secondary btn-full">データ削除を依頼する</button>
+      </div>
 
       <div class="section-card">
         <h2 class="section-title">表示の不具合</h2>
@@ -551,10 +563,134 @@
 })();
 </script>
 
+<dialog id="privacy-consent-dialog" aria-labelledby="privacy-consent-title">
+  <h2 id="privacy-consent-title">プライバシーの確認</h2>
+  <p>来店ポイント・クーポン・口コミ投稿のために、端末IDと利用記録（来店日時・場所、誕生月、投稿内容など）を保存します。通知を利用する場合は通知情報も保存します。</p>
+  <p>同意しなくても出店予定・メニュー・口コミの閲覧はできます。同意は設定からいつでも撤回できます。</p>
+  <p><a href="privacy.html" id="privacy-consent-policy">プライバシーポリシー</a></p>
+  <button type="button" class="btn btn-primary btn-full" id="privacy-accept">同意して利用する</button>
+  <button type="button" class="btn btn-secondary btn-full" id="privacy-decline">同意せずに見る</button>
+  <p id="privacy-consent-error" role="alert"></p>
+</dialog>
+<script>
+(() => {
+  "use strict";
+  const KEY = "kanatake_privacy_choice_v1";
+  const PENDING = "kanatake_privacy_notification_stop_v1";
+  const ID = "kanatake_device_id";
+  const api = "https://kanatake-api.la-kofu.workers.dev";
+  const push = "https://kanatae-push.la-kofu.workers.dev";
+  const rawFetch = window.fetch.bind(window);
+  const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+  const allowed = () => read(KEY) === "accepted";
+  const native = () => !!window.Capacitor?.isNativePlatform?.();
+  async function existingId() {
+    if (native()) {
+      try { const r = await window.Capacitor.Plugins.Preferences.get({key: ID}); if (r.value) return r.value; } catch {}
+    }
+    try { return read(ID) || sessionStorage.getItem(ID) || ""; } catch { return read(ID) || ""; }
+  }
+  window.KanatakePrivacy = {allowed, existingId};
+  // Public information remains available. No personal API calls without consent.
+  window.fetch = (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
+    const method = String(init?.method || input?.method || "GET").toUpperCase();
+    if (!allowed() && (url.origin === api || url.origin === push) &&
+        !(url.origin === api && method === "GET" && !url.search &&
+          ["/reviews", "/notices"].includes(url.pathname)) &&
+        !(url.origin === api && method === "GET" && url.pathname === "/notices" && url.search === "?all=1")) {
+      return Promise.reject(new Error("PRIVACY_CONSENT_REQUIRED"));
+    }
+    return rawFetch(input, init);
+  };
+  const dialog = document.getElementById("privacy-consent-dialog");
+  // The policy must be visible even while the settings page is hidden.
+  document.body.append(document.getElementById("privacy-panel"));
+  const status = document.getElementById("privacy-consent-status");
+  const pendingText = document.getElementById("privacy-stop-status");
+  const render = () => {
+    document.body.classList.toggle("privacy-limited", !allowed());
+    status.textContent = allowed() ? "同意済み" : "同意していません";
+    pendingText.hidden = read(PENDING) !== "1";
+  };
+  function openConsent() {
+    document.getElementById("privacy-consent-error").textContent = "";
+    if (typeof dialog.showModal === "function") { if (!dialog.open) dialog.showModal(); }
+    else dialog.setAttribute("open", "");
+  }
+  let stopping = false;
+  async function stopNotifications() {
+    if (stopping || allowed() || read(PENDING) !== "1") return;
+    stopping = true;
+    try {
+      if (native()) {
+        const id = await existingId();
+        if (id && !allowed()) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 10000);
+          const res = await rawFetch(push + "/apns-settings", {
+            method: "POST", headers: {"Content-Type":"application/json"}, signal:controller.signal,
+            body: JSON.stringify({device_id:id, hour:null, places:["off"]})
+          }).finally(() => clearTimeout(timer));
+          if (!res.ok || !(await res.json()).ok) throw new Error("notification stop");
+        }
+      } else if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        const sub = await reg?.pushManager?.getSubscription();
+        if (sub && !allowed() && !(await sub.unsubscribe())) throw new Error("unsubscribe");
+      }
+      localStorage.removeItem(PENDING);
+    } catch { /* Retry when online. */ }
+    finally { stopping = false; render(); }
+  }
+  function choose(value) {
+    if (stopping && value === "accepted") {
+      document.getElementById("privacy-consent-error").textContent = "通知停止処理中です。少し待ってから再度お試しください。";
+      return;
+    }
+    try {
+      if (value === "declined") localStorage.setItem(PENDING, "1");
+      else localStorage.removeItem(PENDING);
+      localStorage.setItem(KEY, value);
+    } catch {
+      if (!dialog.open) openConsent();
+      document.getElementById("privacy-consent-error").textContent = "設定を保存できません。端末の保存設定をご確認ください。";
+      return;
+    }
+    location.reload();
+  }
+  dialog.addEventListener("cancel", e => e.preventDefault());
+  document.getElementById("privacy-accept").addEventListener("click", () => choose("accepted"));
+  document.getElementById("privacy-decline").addEventListener("click", () => choose("declined"));
+  document.querySelectorAll("[data-open-consent]").forEach(b => b.addEventListener("click", openConsent));
+  document.getElementById("privacy-revoke").addEventListener("click", () => {
+    if (confirm("同意を撤回しますか？ 来店・クーポン・口コミ投稿・通知が停止します。既存のポイントや記録は削除されません。")) choose("declined");
+  });
+  document.getElementById("privacy-request-delete").addEventListener("click", async () => {
+    if (!confirm("データ削除の依頼メールを作成します。端末IDを含めます。送信後、運営者が確認します。削除完了後はポイント・クーポンを復元できない場合があります。")) return;
+    const id = await existingId();
+    const body = "おにぎり屋かなたけの保存データ削除を希望します。\n端末ID：" + (id || "不明") + "\n";
+    location.href = "mailto:jomon@jomonkusama.com?subject=" + encodeURIComponent("おにぎり屋かなたけ データ削除依頼") + "&body=" + encodeURIComponent(body);
+  });
+  document.getElementById("privacy-consent-policy").addEventListener("click", e => {
+    const panel = document.getElementById("privacy-panel");
+    if (typeof panel.showModal !== "function") return;
+    e.preventDefault();
+    panel.querySelector("iframe").src = e.currentTarget.href;
+    panel.showModal();
+  });
+  render();
+  if (!["accepted", "declined"].includes(read(KEY))) openConsent();
+  else stopNotifications();
+  window.addEventListener("online", stopNotifications);
+  window.addEventListener("storage", e => { if (e.key === KEY) location.reload(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) stopNotifications(); });
+})();
+</script>
 <script src="checkin-offline.js"></script>
 <script src="coupon-operations.js"></script>
 <script src="visit-nfc.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261222c"></script>
 <script src="sales-config.js?v=20261222b"></script>
 <script src="app-icons.js"></script>
 <script src="sales-board.js"></script>
