@@ -7,7 +7,7 @@
  * 既存のプッシュ通知処理は維持します。
  */
 
-const CACHE_NAME = 'kanatake-v2-cache-v14';
+const CACHE_NAME = 'kanatake-v2-cache-v15';
 const CACHE_PREFIX = 'kanatake-v2-cache-';
 
 function getBasePath() {
@@ -54,6 +54,7 @@ self.addEventListener('install', event => {
     base,
     base + 'index.html',
     base + 'privacy.html',
+    base + 'style.css?v=20261222b',
     base + 'style.css',
     base + 'kanatake-theme.css?v=3',
     base + 'app.js',
@@ -64,6 +65,7 @@ self.addEventListener('install', event => {
     base + 'manifest.json',
     base + 'sales-board.js',
     base + 'sales-board.css',
+    base + 'sales-config.js?v=20261222b',
     base + 'sales-config.js'
   ];
 

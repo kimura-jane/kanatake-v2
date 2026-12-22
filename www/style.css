@@ -1457,12 +1457,3 @@ body.kanatake-friendly .my-coupon-card {
   margin-right: 4px;
   opacity: .7;
 }
-#page-settings .contact-email-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: inherit;
-  font-size: 14px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
