@@ -104,6 +104,7 @@
 
     <!-- 口コミ管理 -->
     <div class="tab-content active" id="tab-reviews">
+      <details id="blocked-panel" hidden><summary>投稿停止中の端末</summary><div id="blocked-list"></div></details>
       <div class="card" id="reviews-container">
         <p>読み込み中…</p>
       </div>
@@ -367,6 +368,7 @@
           <li class="item"><strong class="error-code">COPY-01</strong>　端末IDのコピー失敗<p class="error-guide">端末IDを長押ししてコピー。</p></li>
           <li class="item"><strong class="error-code">COPY-02</strong>　招待コード等のコピー失敗<p class="error-guide">表示文字を長押ししてコピー。</p></li>
           <li class="item"><strong class="error-code">CACHE-01</strong>　キャッシュ削除失敗<p class="error-guide">アプリを再起動。未送信の来店記録や特典操作を消さないよう注意。</p></li>
+          <li class="item"><strong class="error-code">REV-04</strong>　口コミの通報失敗。通信とWorkerの公開状態を確認。</li>
           <li class="item"><strong class="error-code">ADM-PT-01</strong>　ポイント補正の入力不正<p class="error-guide">端末ID、残高、理由、操作番号を確認。</p></li>
           <li class="item"><strong class="error-code">ADM-PT-02</strong>　ポイント補正条件の不一致<p class="error-guide">最新残高を取得。残高0未満・手動付与上限・操作番号を確認。</p></li>
           <li class="item"><strong class="error-code">ADM-PT-03</strong>　ポイント管理の認証失敗<p class="error-guide">管理画面に再ログインし、管理者認証を確認。</p></li>
@@ -436,7 +438,7 @@
 
       <div class="card" id="checkin-review-card">
         <h2>来店記録の確認</h2>
-        <p style="font-size:12px; color:#666; margin-bottom:12px;">通信遅延・臨時出店などで自動付与されなかった記録です。来店を確認できた場合のみ承認してください。</p>
+        <p style="font-size:12px; color:#666; margin-bottom:12px;">自動付与されなかった確認待ちの記録です。来店を確認できた場合のみ承認してください。</p>
         <button type="button" class="btn btn-secondary" id="checkin-review-refresh">一覧更新</button>
         <p id="checkin-review-msg" role="status" aria-live="polite"></p>
         <div id="checkin-review-list"></div>
@@ -533,7 +535,22 @@ async function loadAdminReviews() {
   try {
     const res = await fetch(`${API_BASE}/admin/reviews`, { headers: authHeaders() });
     const data = await res.json();
-    if (!data.reviews || !data.reviews.length) { el.innerHTML = "<p>口コミなし</p>"; return; }
+    if (!res.ok || !Array.isArray(data.reviews)) throw Error();
+    const blocked=document.getElementById("blocked-list");
+    blocked.replaceChildren();
+    document.getElementById("blocked-panel").hidden=!data.blocked?.length;
+    for(const row of data.blocked||[]){
+      const btn=document.createElement("button");
+      btn.className="btn btn-secondary btn-sm";btn.textContent="停止を解除";
+      btn.onclick=async()=>{
+        if(!confirm(row.device_id+" の投稿停止を解除しますか？ 過去の口コミは非公開のままです。"))return;
+        try{await reviewRequest("/admin/reviews/unblock",{device_id:row.device_id});await loadAdminReviews();}
+        catch(e){alert(e.message);}
+      };
+      const line=document.createElement("p");line.style.overflowWrap="anywhere";
+      line.append(row.device_id+" ",btn);blocked.append(line);
+    }
+    if (!data.reviews.length) { el.innerHTML = "<p>口コミなし</p>"; return; }
     el.innerHTML = data.reviews.map(r => `
       <div class="item" id="review-${r.id}">
         <div class="item-meta">
@@ -543,7 +560,9 @@ async function loadAdminReviews() {
         <div class="item-body">${esc(r.body)}</div>
         ${r.owner_reply ? `<div style="background:#fff9e6;padding:8px;border-radius:6px;margin-top:4px;font-size:12px;"><b>返信:</b> ${esc(r.owner_reply)}</div>` : ""}
         <div class="item-actions">
-          ${!r.approved ? `<button class="btn btn-success btn-sm" onclick="approveReview(${r.id})">承認</button>` : ""}
+          ${r.reported ? '<strong>通報あり</strong><button class="btn btn-secondary btn-sm" onclick="moderateReview('+r.id+', \'dismiss\')">確認済みにする</button>' : ""}
+          ${r.blocked ? "投稿停止中" : data.moderation ? `<button class="btn btn-secondary btn-sm" onclick="moderateReview(${r.id},'block')">この端末の投稿を停止</button>` : ""}
+          ${!r.approved && !r.blocked ? `<button class="btn btn-success btn-sm" onclick="approveReview(${r.id})">承認</button>` : ""}
           <button class="btn btn-primary btn-sm" onclick="replyReview(${r.id})">返信</button>
           <button class="btn btn-danger btn-sm" onclick="deleteReview(${r.id})">削除</button>
         </div>
@@ -552,8 +571,16 @@ async function loadAdminReviews() {
   } catch (e) { el.innerHTML = "<p>読み込み失敗</p>"; }
 }
 
+async function moderateReview(id,action) {
+  const label={block:"この端末の口コミ投稿を停止し、過去の口コミも非公開にしますか？",unblock:"投稿停止を解除しますか？ 過去の口コミは再承認まで非公開です。",dismiss:"通報を確認済みにしますか？"};
+  if(!confirm(label[action]))return;
+  try {
+    await reviewRequest("/admin/reviews/"+id+"/moderate",{action});
+    await loadAdminReviews();
+  } catch(e){alert(e.message);}
+}
 async function approveReview(id) {
-  await fetch(`${API_BASE}/admin/reviews/${id}/approve`, { method: "POST", headers: authHeaders() });
+  try{await reviewRequest(`/admin/reviews/${id}/approve`,{});}catch(e){alert(e.message);}
   loadAdminReviews();
 }
 
@@ -1267,7 +1294,7 @@ function setReviewBusy(busy) {
 async function reviewRequest(path, body) {
   const res = await fetch(API_BASE + path, {method:body ? "POST" : "GET",headers:authHeaders(),cache:"no-store",...(body ? {body:JSON.stringify(body)} : {})});
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(res.status === 404 ? "確認APIが未公開か、対象の記録がありません。" : data.error || "通信に失敗しました。");
+  if (!res.ok) throw new Error(res.status === 404 ? "確認APIまたは対象の記録が見つかりません。（HTTP 404）" : data.error || "通信に失敗しました。");
   return data;
 }
 async function refreshCheckinReviews() {
@@ -1276,7 +1303,7 @@ async function refreshCheckinReviews() {
   const list = reviewEl("list");
   list.replaceChildren();
   if (!data.reviews.length) {list.textContent = "確認待ちの記録はありません。";return;}
-  const labels = {older_than_48h:"48時間超の送信",pre_cutoff_offline:"移行前の仮受付",not_scheduled:"出店日未確認",schedule_unavailable:"出店情報取得不可",retroactive_limit:"過去日の付与上限",retroactive_limit_or_review:"過去日・確認中",nfc_counter_reused:"NFC読み取り番号の重複"};
+  const labels = {legacy_nfc:"旧版のNFC通知（店頭確認が必要）",inactive_nfc:"停止中のタグ（店頭確認が必要）",older_than_48h:"48時間超の送信",pre_cutoff_offline:"移行前の仮受付",not_scheduled:"出店日未確認",schedule_unavailable:"出店情報取得不可",retroactive_limit:"過去日の付与上限",retroactive_limit_or_review:"過去日・確認中",nfc_counter_reused:"NFC読み取り番号の重複"};
   for (const row of data.reviews) {
     const item = document.createElement("div");
     item.className = "item";

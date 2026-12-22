@@ -7,7 +7,7 @@
  * 既存のプッシュ通知処理は維持します。
  */
 
-const CACHE_NAME = 'kanatake-v2-cache-v12';
+const CACHE_NAME = 'kanatake-v2-cache-v13';
 const CACHE_PREFIX = 'kanatake-v2-cache-';
 
 function getBasePath() {
@@ -19,6 +19,7 @@ function isCoreAsset(pathname, base) {
   const core = new Set([
     base,
     base + 'index.html',
+    base + 'privacy.html',
     base + 'style.css',
     base + 'kanatake-theme.css',
     base + 'app.js',
@@ -52,6 +53,7 @@ self.addEventListener('install', event => {
   const assets = [
     base,
     base + 'index.html',
+    base + 'privacy.html',
     base + 'style.css',
     base + 'kanatake-theme.css?v=3',
     base + 'app.js',
