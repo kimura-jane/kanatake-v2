@@ -22,6 +22,8 @@
     .btn-danger { background: #e74c3c; color: white; }
     .btn-success { background: #27ae60; color: white; }
     .btn-secondary { background: #6c757d; color: white; }
+    #nfc-tag-list .item-actions .btn { min-height:44px; }
+    #nfc-tag-list [data-archive-unavailable] { background:#eee; color:#666; cursor:not-allowed; }
     .btn-sm { padding: 6px 12px; font-size: 12px; }
     input, textarea, select { width: 100%; padding: 10px; border: 2px solid #ddd; border-radius: 8px; font-family: inherit; font-size: 13px; margin-bottom: 8px; background: white; }
     textarea { min-height: 80px; resize: vertical; }
@@ -424,6 +426,7 @@
           <button type="button" class="btn btn-secondary" id="nfc-tag-copy">キーをコピー</button>
           <button type="button" class="btn btn-secondary" id="nfc-tag-hide">閉じる</button>
         </div>
+        <p id="nfc-tag-archive-note" class="msg msg-info" hidden>一覧からの削除には管理API（Worker）の更新が必要です。更新後に「一覧更新」を押してください。</p>
         <div id="nfc-tag-list"></div>
       </div>
       <div class="card">
@@ -1141,7 +1144,7 @@ function tagMessage(message,error=false){
 }
 function tagBusy(busy){
   nfcTagBusy=busy;
-  tagEl("card").querySelectorAll("button,input").forEach(el=>{el.disabled=busy||(el.id==="nfc-tag-register"&&!nfcTagReady);});
+  tagEl("card").querySelectorAll("button,input").forEach(el=>{el.disabled=busy||el.hasAttribute("data-archive-unavailable")||(el.id==="nfc-tag-register"&&!nfcTagReady);});
 }
 function normalizeTagUid(value){
   return value.trim().replace(/[:\-\s]/g,"").toLowerCase();
@@ -1161,6 +1164,8 @@ async function refreshNfcTags(){
   if(!Array.isArray(data.tags))throw Error("タグ一覧を取得できませんでした。");
   nfcTagReady=true;
   const list=tagEl("list");list.replaceChildren();
+  const note=tagEl("archive-note");
+  note.hidden=true;
   if(!data.tags.length){list.textContent="登録済みのタグはありません。";return;}
   for(const tag of data.tags){
     const item=document.createElement("div");item.className="item";
@@ -1174,7 +1179,7 @@ async function refreshNfcTags(){
     windowText.textContent="受付期間："+adminCheckinDate(tag.starts_at)+" ～ "+adminCheckinDate(tag.ends_at);
     const actions=document.createElement("div");actions.className="item-actions";
     function action(text,style,fn){
-      const b=document.createElement("button");b.type="button";b.className="btn "+style;b.textContent=text;b.addEventListener("click",fn);actions.append(b);
+      const b=document.createElement("button");b.type="button";b.className="btn "+style;b.textContent=text;b.addEventListener("click",fn);actions.append(b);return b;
     }
     if(!tag.revoked){
       action(active?"停止する":"有効にする",active?"btn-danger":"btn-primary",()=>saveNfcTag({uid:tag.uid,generation:tag.generation,action:"update",enabled:active?0:1}));
@@ -1185,6 +1190,19 @@ async function refreshNfcTags(){
       if(!from||!until){tagEl("uid").value=tag.uid;tagEl("label").value=tag.label||"";tagMessage("上の受付期間を入力して、もう一度キーを再発行してください。",true);tagEl("from").focus();return;}
       saveNfcTag({uid:tag.uid,action:"rotate",label:label.value,from,until});
     });
+    if(tag.enabled===0||tag.enabled==="0"||tag.enabled===false){
+      const canRemove=data.can_archive===true&&/^[0-9a-f]{64}$/.test(tag.generation||"");
+      const remove=action("一覧から削除","btn-danger",()=>{
+        if(!canRemove||nfcTagBusy||!item.isConnected)return;
+        return saveNfcTag({uid:tag.uid,generation:tag.generation,action:"archive"},false,tag.label);
+      });
+      if(!canRemove){
+        note.hidden=false;
+        remove.disabled=true;
+        remove.setAttribute("data-archive-unavailable","");
+        remove.setAttribute("aria-describedby","nfc-tag-archive-note");
+      }
+    }
     item.append(status,detail,windowText,last,label,actions);list.append(item);
   }
 }
@@ -1195,7 +1213,7 @@ async function loadNfcTags(){
   catch(e){nfcTagReady=false;tagEl("list").textContent="一覧を取得できませんでした。";tagMessage(e.message,true);}
   finally{tagBusy(false);}
 }
-async function saveNfcTag(body,rename=false){
+async function saveNfcTag(body,rename=false,storedLabel=""){
   if(nfcTagBusy)return;
   if(!/^[0-9a-f]{14}$/.test(body.uid)){tagMessage("UIDは14桁の16進数です。",true);return;}
   if(body.label&&body.label.length>100){tagMessage("名称は100文字以内です。",true);return;}
@@ -1204,7 +1222,11 @@ async function saveNfcTag(body,rename=false){
     tagMessage("受付開始と終了を日本時間で入力してください。",true);return;
   }
   if(issuing&&tagEl("token").value&&!confirm("現在表示中のキーは消えます。保管済みですか？"))return;
-  const prompt=issuing?"停止状態で新しいキーを発行しますか？ 現在のキーは新しいキーを有効にするまで維持されます。":rename?"名称を保存しますか？":body.enabled?"書き込みと読み取り確認が済んだタグを有効にしますか？ 同じUIDの古いキーは失効します。":"このタグを停止しますか？ 未送信の受付は確認待ちになります。";
+  const archiving=body.action==="archive";
+  const prompt=archiving?
+    (storedLabel||"名称なし")+"\nUID: "+body.uid+" ／ キー世代 "+body.generation.slice(0,8)+
+    "\n\nこのキーだけを一覧から削除しますか？\n削除後は再び有効にできません。同じUIDの別のキー、来店履歴、ポイントは残ります。":
+    issuing?"停止状態で新しいキーを発行しますか？ 現在のキーは新しいキーを有効にするまで維持されます。":rename?"名称を保存しますか？":body.enabled?"書き込みと読み取り確認が済んだタグを有効にしますか？ 同じUIDの古いキーは失効します。":"このタグを停止しますか？ 未送信の受付は確認待ちになります。";
   if(!confirm(prompt))return;
   tagBusy(true);tagMessage("");
   let saved=false;
@@ -1214,12 +1236,26 @@ async function saveNfcTag(body,rename=false){
     saved=true;
     if(issuing){
       if(typeof data.token!=="string")throw Error("キーが取得できませんでした。");
+      tagEl("issued").dataset.generation=data.generation||"";
       tagEl("token").value=data.token;tagEl("issued").hidden=false;
     }
+    if(archiving){
+      if(tagEl("issued").dataset.generation===body.generation)hideIssuedTag();
+      tagEl("list").replaceChildren();
+      tagEl("archive-note").hidden=true;
+    }
     await refreshNfcTags();
-    tagMessage(issuing?"キーを発行しました。タグは停止中です。":"設定を保存しました。");
-  }catch(e){tagMessage(saved?"設定は保存されました。キーまたは一覧を確認してください。":e.message,true);}
-  finally{tagBusy(false);}
+    tagMessage(archiving?"選択したキーを一覧から削除しました。":issuing?"キーを発行しました。タグは停止中です。":"設定を保存しました。");
+  }catch(e){
+    if(archiving&&saved){
+      nfcTagReady=false;
+      tagMessage("削除は完了しました。「一覧更新」を押してください。",true);
+    }else tagMessage(saved?"設定は保存されました。キーまたは一覧を確認してください。":e.message,true);
+  }
+  finally{
+    tagBusy(false);
+    if(archiving)tagEl("msg").scrollIntoView({block:"nearest"});
+  }
 }
 tagEl("register").addEventListener("click",()=>saveNfcTag({uid:normalizeTagUid(tagEl("uid").value),action:"register",label:tagEl("label").value,from:tagEl("from").value,until:tagEl("until").value}));
 tagEl("refresh").addEventListener("click",loadNfcTags);
