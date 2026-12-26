@@ -80,7 +80,7 @@ workflows:
 
           cd "$CM_BUILD_DIR/ios/App"
 
-          RELEASE_VERSION="1.4.1"
+          RELEASE_VERSION="1.4.2"
           PROJECT_FILE="App.xcodeproj/project.pbxproj"
 
           echo "Release version: $RELEASE_VERSION"

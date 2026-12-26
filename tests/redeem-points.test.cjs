@@ -35,6 +35,7 @@ function browser(options = {}) {
     if (!elements.has(id)) {
       elements.set(id, {
         textContent: "", innerHTML: "", style: { display: "none" },
+        replaceChildren() { this.textContent = ""; this.innerHTML = ""; },
         disabled: false,
         addEventListener(name, callback) { callbacks.set(id + ":" + name, callback); }
       });
